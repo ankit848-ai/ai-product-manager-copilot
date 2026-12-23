@@ -4,7 +4,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from app import documents, llm, main, sentiment, text, themes
+from app import chat, documents, llm, main, sentiment, text, themes
 
 client = TestClient(main.app, headers={"x-service-token": "local-dev-token"})
 EVIDENCE = [{"id": f"id{n}", "ref": f"F-{n}", "text": t, "source": "App review"} for n, t in enumerate(["Please add dark mode for the board", "Dark mode please, my eyes hurt at night", "Need dark mode on mobile"], 1)]
@@ -125,3 +125,22 @@ def test_a_busy_model_falls_back_to_the_backup(monkeypatch):
 
     monkeypatch.setattr(llm.httpx, "post", post)
     assert llm.json_reply("hi") == [] and "lite" in used[-1] and len(used) == 2
+
+
+def test_numbers_must_come_from_the_evidence():
+    evidence = {"F-1": {"id": "id1", "text": "I had a 7 day free trial and could not cancel it"}}
+    check = lambda text, known="": documents.verify(text, ["F-1"], evidence, known=known)["status"]
+    assert check("Remind customers before the free trial ends") == "supported"
+    assert check("Email customers 48 hours before the free trial ends") == "weak"
+    assert check("Customers on a 7 day trial cannot cancel") == "supported"
+    assert check("1,200 customers cannot cancel the trial", "1200 items") == "supported"
+
+
+def test_database_counts_in_chat_keep_their_evidence(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "x")
+    items = [{"id": f"id{n}", "ref": f"F-{n}", "text": "too many ads in every show", "sentiment": "negative", "customerId": f"c{n}"} for n in range(3)]
+    monkeypatch.setattr(llm, "json_reply", lambda _p: {"enough": True, "segments": [
+        {"text": "3 of 3 items mention ads, with 3 negative.", "citations": []}, {"text": "About 90 people left because of ads.", "citations": []}]})
+    first, second = chat.answer("What do people say about ads?", items, [], [], "in this workspace")["segments"]
+    assert first["status"] == "supported" and len(first["citations"]) == 3
+    assert second["status"] == "unsupported"

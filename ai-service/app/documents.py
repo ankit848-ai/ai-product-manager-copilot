@@ -21,15 +21,27 @@ def claim(text: str, citations: list[str], assumption: bool = False) -> dict:
     return {"text": text, "citations": citations, "status": "supported" if citations else "assumption" if assumption else "unsupported"}
 
 
-def verify(text: str, wanted: object, evidence: dict[str, dict], assumption: bool = False) -> dict:
-    """Keep only citations that exist, and check the claim shares wording with what it cites."""
+NUMBER = re.compile(r"(?<![\w.,-])\d[\d,]*(?:\.\d+)?(?![\w])")
+
+
+def numbers(text: str) -> set[str]:
+    return {n.replace(",", "") for n in NUMBER.findall(text)}
+
+
+def verify(text: str, wanted: object, evidence: dict[str, dict], assumption: bool = False, known: str = "") -> dict:
+    """Keep only citations that exist, then check the claim against what it cites.
+
+    A claim is marked weak when it shares no wording with its evidence, or states a number that is
+    neither in the cited feedback nor in the facts the writer was given (known).
+    """
     refs = [str(r).strip().strip("[]") for r in wanted] if isinstance(wanted, list) else []
     ids = [evidence[r]["id"] for r in dict.fromkeys(refs) if r in evidence]
     out = claim(text, ids, assumption)
     if ids:
         cited = set().union(*(themes.tokens(evidence[r]["text"]) for r in refs if r in evidence))
         words = set(themes.tokens(text))
-        if words and cited and not words & cited:
+        said = numbers(" ".join(evidence[r]["text"] for r in refs if r in evidence) + " " + known)
+        if (words and cited and not words & cited) or numbers(text) - said:
             out["status"] = "weak"
     return out
 
@@ -89,7 +101,8 @@ Return JSON: {{"title": "", "problem": [{{"text": "", "citations": ["F-1"]}}], "
             raw = llm.json_reply(prompt)
             if not isinstance(raw, dict) or not raw.get("requirements") or not raw.get("stories"):
                 raise llm.LLMError("Gemini left out required sections")
-            content = _checked(raw, by_ref, opportunity["name"])
+            facts = json.dumps([opportunity.get("mentions"), opportunity.get("uniqueCustomers"), opportunity.get("reasoning"), analytics], ensure_ascii=False)
+            content = _checked(raw, by_ref, opportunity["name"], facts)
             mode = "gemini"
         except llm.LLMError as exc:
             error = str(exc)
@@ -97,24 +110,24 @@ Return JSON: {{"title": "", "problem": [{{"text": "", "citations": ["F-1"]}}], "
     return {"content": content, "mode": mode, "llmError": error}
 
 
-def _checked(raw: dict, evidence: dict[str, dict], name: str) -> dict:
+def _checked(raw: dict, evidence: dict[str, dict], name: str, known: str) -> dict:
     def rows(key: str) -> list[dict]:
         found = raw.get(key)
         return [r if isinstance(r, dict) else {"text": str(r)} for r in found] if isinstance(found, list) else []
 
     def section(key: str, assumption: bool = False) -> list[dict]:
-        return [verify(str(r["text"]), r.get("citations"), evidence, assumption) for r in rows(key) if r.get("text")]
+        return [verify(str(r["text"]), r.get("citations"), evidence, assumption, known) for r in rows(key) if r.get("text")]
 
     out = {"title": str(raw.get("title") or name)[:160]}
     for key, proposal in (("problem", False), ("users", True), ("goals", True)):
         out[key] = section(key, proposal)
     out["requirements"] = [
-        {"id": f"R{n}", "priority": r.get("priority") if r.get("priority") in ("Must", "Should", "Could") else "Should", **verify(str(r["text"]), r.get("citations"), evidence)}
+        {"id": f"R{n}", "priority": r.get("priority") if r.get("priority") in ("Must", "Should", "Could") else "Should", **verify(str(r["text"]), r.get("citations"), evidence, known=known)}
         for n, r in enumerate((r for r in rows("requirements") if r.get("text")), 1)]
     out["metrics"], out["questions"] = section("metrics", True), section("questions", True)
     out["stories"] = []
     for n, s in enumerate((s for s in rows("stories") if s.get("story")), 1):
-        checked = verify(str(s["story"]), s.get("citations"), evidence)
+        checked = verify(str(s["story"]), s.get("citations"), evidence, known=known)
         out["stories"].append({
             "id": f"US{n}", "title": str(s.get("title") or f"Story {n}")[:120], "story": checked["text"], "citations": checked["citations"], "status": checked["status"],
             "criteria": [{k: str(c.get(k) or "") for k in ("given", "when", "then")} for c in (s.get("criteria") or []) if isinstance(c, dict)]})

@@ -6,7 +6,7 @@ import json
 import re
 
 from . import llm
-from .documents import shorten, verify
+from .documents import numbers, shorten, verify
 from .themes import tokens
 
 ASK = {
@@ -98,9 +98,14 @@ Return JSON: {{"enough": true, "segments": [{{"text": "one or two plain sentence
                 raise llm.LLMError("Gemini returned an unexpected answer")
             if raw.get("enough") is False:
                 return {**_none(f"The feedback {window} doesn't say enough to answer that."), "mode": "gemini"}
-            checked = [verify(str(s["text"]), s.get("citations"), evidence) for s in raw.get("segments") or [] if isinstance(s, dict) and s.get("text")]
+            facts = " ".join(s["text"] for s in segments)
+            checked = [verify(str(s["text"]), s.get("citations"), evidence, known=facts) for s in raw.get("segments") or [] if isinstance(s, dict) and s.get("text")]
             if not checked:
                 raise llm.LLMError("Gemini returned an empty answer")
+            for c in checked:  # a count from the database is backed by the items that were counted
+                source = next((s for s in segments if numbers(c["text"]) and numbers(c["text"]) <= numbers(s["text"])), None)
+                if source and not c["citations"]:
+                    c.update(citations=source["citations"], status=source["status"])
             segments, mode = checked, "gemini"
         except llm.LLMError as exc:
             error = str(exc)

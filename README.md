@@ -75,7 +75,7 @@ flowchart LR
 
 - A citation that doesn't exist in the workspace is removed.
 - A claim left without evidence is flagged **No evidence cited**.
-- A claim that shares no wording with what it cites is flagged **Check the evidence**.
+- A claim is flagged **Check the evidence** when it shares no wording with what it cites, or states a number that no cited customer or imported fact contains.
 - Goals and metrics that come from the writer, not customers, are marked **Proposal**.
 
 ## Results so far
@@ -97,7 +97,7 @@ The theme score comes from invented demo data, so treat it as a first check. To 
 npm test
 ```
 
-This runs 35 tests: 15 for the backend, including the full flow from upload to PRD and chat with a real MongoDB, and 20 for the AI service.
+This runs 37 tests: 15 for the backend, including the full flow from upload to PRD and chat with a real MongoDB, and 22 for the AI service.
 
 ## Sample data
 
