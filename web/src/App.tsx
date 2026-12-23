@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Navigate, NavLink, Route, Routes, useNavigate } from "react-router-dom";
 import { get, post, token, type Health, type Job, type Role, type User, type Workspace } from "./api.ts";
+import { Sky, SAMPLE } from "./sky.tsx";
 import { Dialog, EvidenceProvider, Loading, Problem, useAction, WorkspaceContext } from "./ui.tsx";
 import { DashboardPage } from "./pages/Dashboard.tsx";
 import { ImportPage } from "./pages/Import.tsx";
@@ -10,6 +11,12 @@ import { PrioritiesPage } from "./pages/Priorities.tsx";
 import { DocumentPage, DocumentsPage } from "./pages/Documents.tsx";
 import { AskPage } from "./pages/Ask.tsx";
 import { SettingsPage } from "./pages/Settings.tsx";
+
+const Brand = () => <p className="brand"><svg viewBox="0 0 24 24" aria-hidden><path d="M4 18 9 6l5 7 6-9" /><circle cx="4" cy="18" r="2" /><circle cx="9" cy="6" r="2.4" /><circle cx="14" cy="13" r="1.7" /><circle cx="20" cy="4" r="2" /></svg>Project Mythos</p>;
+function ThemeSwitch() {
+  const [light, setLight] = useState(document.documentElement.dataset.theme === "light");
+  return <button className="link" onClick={() => { const t = light ? "dark" : "light"; document.documentElement.dataset.theme = t; try { localStorage.setItem("mythos-theme", t); } catch { /* the choice just isn't remembered */ } setLight(!light); }}>{light ? "Night" : "Day"} view</button>;
+}
 
 type Row = { id: string; name: string; role: Role };
 export function App() {
@@ -27,8 +34,7 @@ function SignIn({ onDone }: { onDone: (u: User) => void }) {
     void run("go", async () => { const r = await post<{ token: string; user: User }>(fresh ? "/auth/register" : "/auth/login", b); token.set(r.token); onDone(r.user); });
   };
   return <main className="signin">
-    <section className="pitch"><p className="brand">PM Copilot</p><h1>Know what customers need, and show exactly who said it.</h1>
-      <div className="sample" aria-hidden><p>“Two of us edited the same task and <mark>the sync silently dropped my changes</mark>.”</p><p>“Offline edits <mark>disappear once the app reconnects</mark>.”</p><p>“My team <mark>works from old task lists</mark>.”</p><strong>One theme, three customers, one PRD.</strong></div></section>
+    <section className="pitch"><Brand /><h1>Every complaint is a star. Find the constellation.</h1><p>Project Mythos reads thousands of customer comments, shows the few problems that matter, and writes the PRD with proof.</p><Sky data={SAMPLE} height={330} still /></section>
     <form onSubmit={submit}><h2>{fresh ? "Create your account" : "Sign in"}</h2>
       {fresh && <label>Name<input name="name" autoComplete="name" required maxLength={80} /></label>}
       <label>Email<input name="email" type="email" autoComplete="email" required /></label>
@@ -75,10 +81,11 @@ function Inside({ user, rows, id, pick, reloadRows }: { user: User; rows: Row[];
   }, [url]);
   const active = jobs.find((j) => j.status === "running") ?? jobs.find((j) => j.status === "queued"), failed = !active && jobs[0]?.status === "failed" ? jobs[0] : null;
   return <div className="shell">
-    <nav aria-label="Main"><p className="brand">PM Copilot</p>
-      <label className="pick"><span>Workspace</span><select value={id} onChange={(e) => (e.target.value === "+" ? setAdding(true) : (pick(e.target.value), go("/")))}>{rows.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}<option value="+">Create workspace…</option></select></label>
-      <ul>{NAV.map(([to, name]) => <li key={to}><NavLink to={to} end={to === "/"}>{name}</NavLink></li>)}</ul>
-      <div className="who">{health && <p title={health.llm ? health.model ?? "" : "Add GEMINI_API_KEY to .env to turn Gemini on"}><i className={health.ai ? (health.llm ? "on" : "part") : "off"} />{health.ai ? (health.llm ? "Gemini is on" : "Offline mode, no Gemini key") : "AI service is not running"}</p>}<p>{user.name}</p><button className="link" onClick={() => { token.clear(); location.assign("/"); }}>Sign out</button></div></nav>
+    <header className="top"><Brand />
+      <nav aria-label="Main"><ul>{NAV.map(([to, name]) => <li key={to}><NavLink to={to} end={to === "/"}>{name}</NavLink></li>)}</ul></nav>
+      <div className="tools"><select aria-label="Workspace" value={id} onChange={(e) => (e.target.value === "+" ? setAdding(true) : (pick(e.target.value), go("/")))}>{rows.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}<option value="+">Create workspace…</option></select>
+        {health && <span className="engine" title={health.llm ? health.model ?? "" : "Add GEMINI_API_KEY to the .env file to turn Gemini on"}><i className={health.ai ? (health.llm ? "on" : "part") : "off"} />{health.ai ? (health.llm ? "Gemini is on" : "Offline mode") : "AI service is not running"}</span>}
+        <ThemeSwitch /><button className="link" title={user.email} onClick={() => { token.clear(); location.assign("/"); }}>Sign out</button></div></header>
     <main id="main">{active && <p className="working" role="status"><i />{active.type === "import" ? "Importing" : "Analysing"}. {active.progress}</p>}{failed && <Problem text={`The last ${failed.type} failed. ${failed.error}`} />}
       {error && <Problem text={error} />}{!ws && !error && <Loading />}
       {ws && <WorkspaceContext.Provider value={{ ws, url, canEdit: ws.role !== "Viewer", reload, version }}><EvidenceProvider><Routes>

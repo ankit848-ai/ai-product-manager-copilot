@@ -65,8 +65,18 @@ export async function dashboard(ws: { _id: Types.ObjectId }) {
   const quiet = all.metrics.filter((m) => /drop.?off/i.test(m.metric) && m.value >= 0.3 && !heard.includes(m.feature)).map((m) => ({ feature: m.feature, dropOff: m.value }));
   const quoted = new Map(items.map((i) => [String(i._id), { id: String(i._id), ref: i.ref, text: i.rawText }]));
   const withQuote = (g: (typeof all.themes)[number]) => ({ ...g, feedbackIds: undefined, quote: quoted.get(String(g.exampleIds[0])) ?? quoted.get(String(g.feedbackIds[0])) ?? null });
+  // The dashboard draws one star per feedback item. Large groups are sampled evenly, and the page says so.
+  const byId = new Map(items.map((i) => [String(i._id), i])), STARS = 48;
+  const star = (id: string) => { const f = byId.get(id); return f && { id, ref: f.ref, mood: f.sentiment, text: f.rawText.slice(0, 110) }; };
+  const pick = <T,>(list: T[], max: number) => (list.length <= max ? list : Array.from({ length: max }, (_, n) => list[Math.floor((n * list.length) / max)]));
+  const mapped = [...all.themes.slice(0, 6), ...all.requests.slice(0, 3)];
+  const inside = new Set(mapped.flatMap((g) => g.feedbackIds.map(String)));
+  const sky = {
+    groups: mapped.map((g) => ({ _id: String(g._id), name: g.name, kind: g.kind, mentions: g.mentions, uniqueCustomers: g.uniqueCustomers, stars: pick(g.feedbackIds.map(String), STARS).map(star).filter(Boolean) })),
+    others: pick(items.filter((i) => !inside.has(String(i._id))), 130).map((i) => star(String(i._id))), otherCount: items.length - inside.size,
+  };
   return {
-    total: items.length, customers: customers.size || null, undated: items.length - dated.length, needsReview: items.filter((i) => i.needsReview).length,
+    sky, total: items.length, customers: customers.size || null, undated: items.length - dated.length, needsReview: items.filter((i) => i.needsReview).length,
     sentiment: { negative: 0, neutral: 0, positive: 0, ...Object.fromEntries(tally("sentiment").map((t) => [t.name, t.count])) }, categories: tally("category"), sources: tally("source"), weeks,
     themes: all.themes.slice(0, 6).map(withQuote), requests: all.requests.slice(0, 5).map(withQuote), quiet,
   };

@@ -1,6 +1,7 @@
 import { Link, useNavigate } from "react-router-dom";
 import { plural, post, reach, type Dashboard, type Group } from "../api.ts";
 import { Bars, Legend, MoodBar, Weekly } from "../charts.tsx";
+import { Sky } from "../sky.tsx";
 import { Empty, EvidenceButton, Loading, Problem, useAction, useLoad, useWs } from "../ui.tsx";
 
 export function Trend({ g }: { g: Group }) {
@@ -19,6 +20,7 @@ export function DashboardPage() {
   return <>
     <header className="lead">{top ? <h1>Customers struggle most with <EvidenceButton g={top}>{top.name.toLowerCase()}</EvidenceButton></h1> : <h1>{plural(d.total, "feedback item")}, no recurring problems yet</h1>}
       <p>{top && <>{reach(top)}{top.trend.direction === "rising" ? ", and rising. " : ". "}</>}{ws.lastRelease && <Link to={`/ask?q=${encodeURIComponent("What are users complaining about most since the last release?")}`}>See what changed since the last release</Link>}</p></header>
+    <Sky data={d.sky} />
     <dl className="figures"><div><dt>Feedback items</dt><dd>{d.total.toLocaleString("en-IN")}</dd></div><div><dt>Customers</dt><dd>{d.customers?.toLocaleString("en-IN") ?? "Unknown"}</dd>{!d.customers && <small>The import has no customer IDs</small>}</div><div><dt>Negative</dt><dd>{pct(d.sentiment.negative)}</dd></div><div><dt>Positive</dt><dd>{pct(d.sentiment.positive)}</dd></div>{d.needsReview > 0 && <div><dt>Labels to check</dt><dd><Link to="/feedback?review=1">{d.needsReview}</Link></dd></div>}</dl>
     <div className="split">
       <section className="panel"><header><h2>Top pain points</h2><Link to="/themes">All themes</Link></header>

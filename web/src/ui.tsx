@@ -36,7 +36,7 @@ export function Dialog({ title, onClose, children, side }: { title: string; onCl
 
 /* Evidence: anything highlighted opens the customer's own words. */
 type Target = { title: string; ids?: string[]; group?: string };
-const EvidenceContext = createContext<(t: Target) => void>(null!);
+export const EvidenceContext = createContext<(t: Target) => void>(null!);
 export const useEvidence = () => useContext(EvidenceContext);
 export function EvidenceProvider({ children }: { children: ReactNode }) {
   const [target, setTarget] = useState<Target | null>(null);

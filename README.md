@@ -1,8 +1,10 @@
-# AI Product Manager Copilot
+# Project Mythos
 
-Reads customer feedback, finds the problems that matter and drafts the PRD. Every claim links back to the customer who said it, and the Product Manager makes every decision.
+**AI Product Manager Copilot.** Reads customer feedback, finds the problems that matter and drafts the PRD. Every claim links back to the customer who said it, and the Product Manager makes every decision.
 
-![Dashboard with the top pain points, weekly trend and most requested features](docs/dashboard.png)
+![Dashboard showing customer themes as constellations, where each star is one feedback item](docs/dashboard.png)
+
+On the dashboard, each star is one real feedback item and each constellation is a theme. Click a star to read what that customer wrote.
 
 This repository covers Milestones 1 to 3 of the project.
 
@@ -14,7 +16,7 @@ This repository covers Milestones 1 to 3 of the project.
 | **2. Understand** | Groups feedback into themes and feature requests without a fixed topic list. Counts different customers, so one loud customer can't look like wide demand. Shows trends, compares feedback with usage data, and lets the PM merge, split and rename groups. |
 | **3. Decide and write** | RICE, Impact vs Effort or custom weights, with the reasoning shown and every number editable. PRDs with user stories and Given/When/Then criteria, editing, versions, and PDF and Markdown export. A chat that cites its evidence, or says the data can't answer. |
 
-Yellow highlights are the same everywhere: click one to read the feedback behind it.
+Gold underlined names and gold codes like F-12 work the same everywhere: click one to read the feedback behind it. A day view is available for bright rooms and projectors.
 
 | Priorities | PRD |
 |---|---|
