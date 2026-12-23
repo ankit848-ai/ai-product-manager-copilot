@@ -1,6 +1,6 @@
 /** Runs the real API, MongoDB and Python service together, from upload to PRD and chat. */
 import assert from "node:assert/strict";
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { after, before, test } from "node:test";
@@ -36,7 +36,7 @@ before(async () => {
   other = (await call("POST", "/auth/register", "", { name: "Ben", email: "ben@example.com", password: "correct horse" })).body.token;
   ws = `/workspaces/${(await call("POST", "/workspaces", pm, { name: "Tasklane" })).body.id}`;
 });
-after(async () => { server?.close(); await mongoose.disconnect(); await mongo?.stop(); if (python?.pid) { try { process.platform === "win32" ? python.kill() : process.kill(-python.pid); } catch { /* gone */ } } });
+after(async () => { server?.close(); await mongoose.disconnect(); await mongo?.stop(); if (python?.pid) { try { process.platform === "win32" ? spawnSync("taskkill", ["/pid", String(python.pid), "/T", "/F"]) : process.kill(-python.pid); } catch { /* gone */ } } });
 
 test("accounts, roles and workspace isolation", async () => {
   assert.equal((await call("GET", "/workspaces")).status, 401);
