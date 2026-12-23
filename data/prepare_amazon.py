@@ -1,4 +1,4 @@
-"""Turn the Amazon Reviews 2023 (Software) files into a CSV that Project Mythos can import.
+"""Turn the Amazon Reviews 2023 (Software) files into a CSV that Prism AI can import.
 
 List the apps with the most reviews:   python prepare_amazon.py FOLDER
 Write one app's newest reviews:        python prepare_amazon.py FOLDER --app APP_ID --out reviews.csv --limit 3000

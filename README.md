@@ -1,4 +1,4 @@
-# Project Mythos
+# Prism AI
 
 **AI Product Manager Copilot.** Reads customer feedback, finds the problems that matter and drafts the PRD. Every claim links back to the customer who said it, and the Product Manager makes every decision.
 

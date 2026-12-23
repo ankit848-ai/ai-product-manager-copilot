@@ -12,10 +12,10 @@ import { DocumentPage, DocumentsPage } from "./pages/Documents.tsx";
 import { AskPage } from "./pages/Ask.tsx";
 import { SettingsPage } from "./pages/Settings.tsx";
 
-const Brand = () => <p className="brand"><svg viewBox="0 0 24 24" aria-hidden><path d="M4 18 9 6l5 7 6-9" /><circle cx="4" cy="18" r="2" /><circle cx="9" cy="6" r="2.4" /><circle cx="14" cy="13" r="1.7" /><circle cx="20" cy="4" r="2" /></svg>Project Mythos</p>;
+const Brand = () => <p className="brand"><svg viewBox="0 0 24 24" aria-hidden><path d="M4 18 9 6l5 7 6-9" /><circle cx="4" cy="18" r="2" /><circle cx="9" cy="6" r="2.4" /><circle cx="14" cy="13" r="1.7" /><circle cx="20" cy="4" r="2" /></svg>Prism AI</p>;
 function ThemeSwitch() {
   const [light, setLight] = useState(document.documentElement.dataset.theme === "light");
-  return <button className="link" onClick={() => { const t = light ? "dark" : "light"; document.documentElement.dataset.theme = t; try { localStorage.setItem("mythos-theme", t); } catch { /* the choice just isn't remembered */ } setLight(!light); }}>{light ? "Night" : "Day"} view</button>;
+  return <button className="link" onClick={() => { const t = light ? "dark" : "light"; document.documentElement.dataset.theme = t; try { localStorage.setItem("prism-theme", t); } catch { /* the choice just isn't remembered */ } setLight(!light); }}>{light ? "Night" : "Day"} view</button>;
 }
 
 type Row = { id: string; name: string; role: Role };
@@ -34,7 +34,7 @@ function SignIn({ onDone }: { onDone: (u: User) => void }) {
     void run("go", async () => { const r = await post<{ token: string; user: User }>(fresh ? "/auth/register" : "/auth/login", b); token.set(r.token); onDone(r.user); });
   };
   return <main className="signin">
-    <section className="pitch"><Brand /><h1>Every complaint is a star. Find the constellation.</h1><p>Project Mythos reads thousands of customer comments, shows the few problems that matter, and writes the PRD with proof.</p><Sky data={SAMPLE} height={330} still /></section>
+    <section className="pitch"><Brand /><h1>Every complaint is a star. Find the constellation.</h1><p>Prism AI reads thousands of customer comments, shows the few problems that matter, and writes the PRD with proof.</p><Sky data={SAMPLE} height={330} still /></section>
     <form onSubmit={submit}><h2>{fresh ? "Create your account" : "Sign in"}</h2>
       {fresh && <label>Name<input name="name" autoComplete="name" required maxLength={80} /></label>}
       <label>Email<input name="email" type="email" autoComplete="email" required /></label>
