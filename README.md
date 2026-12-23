@@ -30,7 +30,7 @@ npm run setup
 npm run dev
 ```
 
-Open http://localhost:5173, create an account and a workspace, then load a sample dataset. The first start downloads MongoDB, so give it a few minutes.
+Open http://localhost:5173, create an account and a workspace, then load a sample dataset. Setup downloads MongoDB once, which can take several minutes on a slow connection.
 
 ### Turn on Gemini (optional)
 
