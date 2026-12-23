@@ -82,7 +82,8 @@ flowchart LR
 
 | Check | Result | Data |
 |---|---|---|
-| Sentiment accuracy, text only | 84.2% (74.0% if you always guess the most common label), macro F1 0.69 | 13,737 reviews held out from training |
+| Sentiment against the dataset labels, text only | 84.2% match (74.0% if you always guess the most common label), macro F1 0.69 | 13,737 reviews held out from training. These labels were probably made by a program (VADER), not people |
+| Sentiment against star ratings, text only | 62.2% match (56.7% if you always guess the most common label) | 3,000 Paramount+ reviews. When a rating exists, the app relies on it more than on the text |
 | Theme precision | 90.2%, with 95.8% of items placed in a theme | 96 labelled items from the fictional demo data |
 | Import and analysis of 5,000 rows | 1.4 seconds (target: under 2 minutes) | Cloud machine, offline mode |
 
@@ -109,6 +110,7 @@ This runs 37 tests: 15 for the backend, including the full flow from upload to P
 - Names are masked when the wording introduces them, such as "my name is" or "regards". A name on its own can get through.
 - Offline theme names are one or two words, and themes from very short reviews are rough. Rename or merge them, or add a Gemini key.
 - Language is flagged, but labels and themes work best in English.
+- Sentiment from text alone is a weak spot, as the star rating check shows. Retraining on reviews with ratings is the next step.
 - Effort starts at 3 person-weeks for everything until someone enters a real estimate.
 - PDF export covers Western characters only. Use Markdown for Hindi and other scripts.
 
