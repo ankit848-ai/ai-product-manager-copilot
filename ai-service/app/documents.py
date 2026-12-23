@@ -46,14 +46,14 @@ def _offline(opportunity: dict, evidence: list[dict]) -> dict:
     who = f"{opportunity['uniqueCustomers']} different customers" if opportunity.get("uniqueCustomers") is not None else "an unknown number of customers (the import had no customer IDs)"
     requirements, stories = [], []
     for n, e in enumerate(top, 1):
-        wish = _wish(e["text"])
-        body = f"Customers can {re.sub(r'^(?:to|add|have) ', '', wish, flags=re.I) if not re.match(r'add ', wish, re.I) else 'use ' + wish[4:]}" if wish else f"Resolve this reported problem: “{shorten(e['text'])}”"
+        wish = _wish(e["text"]) if request else None
+        body = f"Deliver what the customer asked for: “{wish}”" if wish else f"Resolve this reported problem: “{shorten(e['text'])}”"
         requirements.append({"id": f"R{n}", "priority": "Must" if n <= 2 else "Should", **claim(body, [e["id"]])})
         stories.append({
             "id": f"US{n}", "title": shorten(wish or e["text"], 60).capitalize() if wish else shorten(e["text"], 60),
-            "story": f"As a customer affected by “{name.lower()}”, I want " + (wish[0].lower() + wish[1:] if wish else f"the problem in {e['ref']} fixed") + ", so that I can finish what I was doing.",
+            "story": f"As a customer affected by “{name.lower()}”, I want " + (f"this to be possible: “{wish}”" if wish else f"the problem in {e['ref']} fixed") + ", so that I can finish what I was doing.",
             "criteria": [
-                {"given": f"a customer in the situation described in {e['ref']} (“{shorten(e['text'], 80)}”)", "when": "they repeat the same steps" if not wish else f"they try to {wish[0].lower() + wish[1:]}",
+                {"given": f"a customer in the situation described in {e['ref']} (“{shorten(e['text'], 80)}”)", "when": "they repeat the same steps" if not wish else "they look for what they asked for",
                  "then": "the task completes and the reported problem does not appear" if not wish else "it works without a workaround"},
                 {"given": "the same steps fail for any reason", "when": "the customer is told", "then": "the message says what went wrong and what to do next"},
             ],

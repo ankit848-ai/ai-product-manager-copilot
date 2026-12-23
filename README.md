@@ -67,7 +67,7 @@ flowchart LR
 | Step | Offline | With Gemini |
 |---|---|---|
 | Sentiment | Linear model trained on 77,840 marketplace reviews, plus the star rating | Same |
-| Themes | TF-IDF and NMF topic modelling | Gemini embeddings and agglomerative clustering, named by Gemini |
+| Themes | TF-IDF and NMF topic modelling | Gemini names each theme. Sets of up to 300 items also use Gemini embeddings and agglomerative clustering |
 | PRDs | Built from customer quotes | Written by Gemini, then every citation is checked |
 | Chat | Counts from the database and matching quotes | Written by Gemini from the same facts |
 
@@ -97,7 +97,7 @@ The theme score comes from invented demo data, so treat it as a first check. To 
 npm test
 ```
 
-This runs 32 tests: 15 for the backend, including the full flow from upload to PRD and chat with a real MongoDB, and 17 for the AI service.
+This runs 35 tests: 15 for the backend, including the full flow from upload to PRD and chat with a real MongoDB, and 20 for the AI service.
 
 ## Sample data
 

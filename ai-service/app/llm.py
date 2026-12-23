@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
 
 import httpx
@@ -23,11 +24,11 @@ def model() -> str:
     return os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
 
 
-def _post(path: str, body: dict) -> dict:
+def _post(path: str, body: dict, attempts: int = 3, timeout: int = 60) -> dict:
     last = "no response"
-    for attempt in range(3):
+    for attempt in range(attempts):
         try:
-            r = httpx.post(f"{BASE}/{path}", json=body, headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"].strip()}, timeout=60)
+            r = httpx.post(f"{BASE}/{path}", json=body, headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"].strip()}, timeout=timeout)
         except httpx.HTTPError as exc:
             last = type(exc).__name__
         else:
@@ -39,7 +40,13 @@ def _post(path: str, body: dict) -> dict:
                 last = str(r.status_code)
             if r.status_code not in (429, 500, 502, 503, 504):
                 break
-        if attempt < 2:
+            wait = re.search(r'"retryDelay":\s*"(\d+)', r.text)  # Gemini says how long to wait when a per-minute limit is hit
+            if wait:
+                if attempt < attempts - 1 and int(wait.group(1)) <= 30:
+                    time.sleep(int(wait.group(1)) + 1)
+                    continue
+                break
+        if attempt < attempts - 1:
             time.sleep(1.5 * 2**attempt)
     raise LLMError(f"Gemini request failed ({last})")
 
@@ -57,10 +64,19 @@ def embed(texts: list[str]) -> list[list[float]]:
 
 
 def json_reply(prompt: str) -> object:
-    data = _post(f"{model()}:generateContent", {
+    """Ask the main model, then the lighter backup model if the main one is busy or out of quota."""
+    body = {
         "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-        "generationConfig": {"temperature": 0.2, "responseMimeType": "application/json"},
-    })
+        # These are short writing tasks, so long reasoning only adds waiting time.
+        "generationConfig": {"responseMimeType": "application/json", "thinkingConfig": {"thinkingLevel": os.getenv("GEMINI_THINKING", "low")}},
+    }
+    backup = os.getenv("GEMINI_BACKUP_MODEL", "gemini-3.5-flash-lite").strip()
+    try:
+        data = _post(f"{model()}:generateContent", body, **({"attempts": 1, "timeout": 25} if backup else {}))
+    except LLMError as first:
+        if not backup or not re.search(r"\((429|5\d\d|\w*Timeout)", str(first)):
+            raise
+        data = _post(f"{backup}:generateContent", body)
     try:
         return json.loads("".join(p.get("text", "") for p in data["candidates"][0]["content"]["parts"]))
     except (KeyError, IndexError, TypeError, ValueError) as exc:

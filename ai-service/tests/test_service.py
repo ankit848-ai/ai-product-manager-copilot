@@ -71,7 +71,7 @@ def test_gemini_failure_is_retried_then_reported(monkeypatch):
 
     monkeypatch.setattr(llm.httpx, "post", post)
     out = documents.generate(OPPORTUNITY, EVIDENCE, [])
-    assert len(calls) == 3 and out["mode"] == "offline" and "overloaded" in out["llmError"] and out["content"]["requirements"]
+    assert len(calls) == 4 and out["mode"] == "offline" and "overloaded" in out["llmError"] and out["content"]["requirements"]
 
 
 def test_gemini_reply_is_parsed(monkeypatch):
@@ -90,3 +90,38 @@ def test_theme_accuracy_on_demo_labels():
 def test_small_or_wordless_input_does_not_crash():
     assert themes.extract([], "pain_point")["groups"] == []
     themes.extract([{"id": str(n), "text": "very good nice"} for n in range(6)], "pain_point")
+
+
+def test_large_sets_skip_embeddings_but_are_still_named(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "x")
+    monkeypatch.setenv("GEMINI_EMBED_MAX", "10")
+    monkeypatch.setattr(llm, "embed", lambda _t: pytest.fail("embedded a large set"))
+    monkeypatch.setattr(llm, "json_reply", lambda _p: [{"group": 0, "name": "Video keeps buffering", "summary": "It stalls."}])
+    items = [{"id": f"{n}", "text": t} for n, t in enumerate(["constant buffering on video", "cannot cancel my subscription"] * 10)]
+    out = themes.extract(items, "pain_point")
+    assert "Video keeps buffering" in [g["name"] for g in out["groups"]] and out["method"].endswith("named by Gemini")
+
+
+def test_a_failed_embedding_still_gets_names(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "x")
+
+    def quota(_t):
+        raise llm.LLMError("429")
+
+    monkeypatch.setattr(llm, "embed", quota)
+    monkeypatch.setattr(llm, "json_reply", lambda _p: [{"group": 0, "name": "Named", "summary": ""}])
+    out = themes.extract([{"id": f"{n}", "text": t} for n, t in enumerate(["constant buffering on video", "cannot cancel my subscription"] * 5)], "pain_point")
+    assert out["llmError"] is None and "Named" in [g["name"] for g in out["groups"]]
+
+
+def test_a_busy_model_falls_back_to_the_backup(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "x")
+    used = []
+
+    def post(url, **_k):
+        used.append(url)
+        ok = {"candidates": [{"content": {"parts": [{"text": "[]"}]}}]}
+        return httpx.Response(200, json=ok) if "lite" in url else httpx.Response(503, json={"error": {"message": "busy"}})
+
+    monkeypatch.setattr(llm.httpx, "post", post)
+    assert llm.json_reply("hi") == [] and "lite" in used[-1] and len(used) == 2
