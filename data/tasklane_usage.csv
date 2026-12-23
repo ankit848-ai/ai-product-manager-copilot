@@ -1,0 +1,19 @@
+feature,metric,value,period
+Calendar,adoption,0.41,2026-12
+Calendar,weekly_users,3900,2026-12
+Dark mode,adoption,0.03,2026-12
+Dark mode,weekly_users,280,2026-12
+Board,adoption,0.88,2026-12
+Board,drop_off,0.34,2026-12
+Board,tickets,212,2026-12
+Sync,drop_off,0.29,2026-12
+Sync,tickets,305,2026-12
+Billing,tickets,96,2026-12
+Billing,drop_off,0.12,2026-12
+Export,adoption,0.22,2026-12
+Search,adoption,0.67,2026-12
+Search,drop_off,0.18,2026-12
+Guest invites,drop_off,0.47,2026-12
+Guest invites,tickets,9,2026-12
+Notifications,adoption,0.94,2026-12
+Notifications,tickets,131,2026-12

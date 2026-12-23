@@ -1,0 +1,16 @@
+{
+  "name": "ai-product-manager-copilot",
+  "version": "0.3.0",
+  "private": true,
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "setup": "npm ci --prefix server && npm ci --prefix web && uv sync --project ai-service",
+    "dev": "concurrently -k -n db,ai,api,web -c gray,magenta,cyan,yellow \"npm run -s db --prefix server\" \"npm run -s ai\" \"npm run -s dev --prefix server\" \"npm run -s dev --prefix web\"",
+    "build": "npm run build --prefix web",
+    "start": "concurrently -k -n db,ai,api \"npm run -s db --prefix server\" \"npm run -s ai\" \"npm run -s start --prefix server\"",
+    "ai": "uv run --project ai-service uvicorn app.main:app --app-dir ai-service --port 8001",
+    "test": "npm test --prefix server && uv run --directory ai-service pytest -q",
+    "evaluate": "uv run --directory ai-service python evaluate.py ../data/tasklane_theme_labels.csv"
+  },
+  "devDependencies": { "concurrently": "^9.0.0" }
+}

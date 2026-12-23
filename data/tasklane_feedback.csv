@@ -1,0 +1,121 @@
+ticket_id,customer_id,created,channel,stars,message
+T-1001,C125,2026-12-18,Support ticket,2,Tasks I edit on my phone never sync to the web version.
+T-1002,C119,2026-11-21,App review,1,"Sync is broken again, half of my checklist changes were lost."
+T-1003,C121,2026-11-15,App review,2,Two of us edited the same task and the sync silently dropped my changes.
+T-1004,C104,2026-09-30,In-app form,1,Offline edits disappear once the app reconnects and syncs.
+T-1005,C111,2026-11-25,In-app form,1,"Sync takes ten minutes, so my team works from old task lists."
+T-1006,C166,2026-12-09,Sales call,1,My changes were lost after the sync failed with no error message.
+T-1007,C150,2026-12-19,App review,1,The desktop app shows tasks that I deleted on mobile yesterday. Sync is unreliable.
+T-1008,C161,2026-12-18,In-app form,1,"Since the 4.2 update, sync gets stuck at 90 percent."
+T-1009,C126,2026-11-11,Sales call,2,Lost a full afternoon of edits because sync failed in the background.
+T-1010,C118,2026-12-02,Support ticket,2,Sync conflict overwrote the project plan my colleague had updated.
+T-1011,C172,2026-11-13,Support ticket,1,Offline mode is useless when the sync throws away what I typed on the train.
+T-1012,C115,2026-11-25,In-app form,1,Comments sync fine but due date changes never sync across devices.
+T-1013,C103,2026-11-26,Support ticket,1,Sync keeps failing on hotel wifi and I only find out hours later.
+T-1014,C157,2026-12-19,Sales call,1,Had to retype the checklist because sync reverted it.
+T-1015,C110,2026-09-23,App review,2,I get forty notification emails a day for tiny comment changes.
+T-1016,C148,2026-10-18,In-app form,1,"Notifications are out of control, every status change pings the whole team."
+T-1017,C120,2026-10-08,Sales call,2,Push notifications arrive three hours late.
+T-1018,C171,2026-10-21,Support ticket,2,"Turning off email notifications does nothing, they keep coming."
+T-1019,C154,2026-12-18,App review,3,"Too many notifications, my team has started to ignore all of them."
+T-1020,C131,2026-10-05,In-app form,1,Notification settings reset themselves every week.
+T-1021,C123,2026-10-24,App review,3,I was mentioned in a comment and got no notification at all.
+T-1022,C110,2026-10-08,Sales call,3,"The same notification shows up on email, phone and desktop."
+T-1023,C153,2026-10-19,In-app form,1,Notifications for tasks I am not even assigned to are really annoying.
+T-1024,C148,2026-10-23,Support ticket,1,The notification sound plays during meetings even on mute.
+T-1025,C167,2026-10-03,Support ticket,2,Muted a project but the notifications still arrive.
+T-1026,C140,2026-12-06,App review,1,Reminder notifications come after the deadline has passed.
+T-1027,C141,2026-11-17,Support ticket,2,The board takes twelve seconds to load with 300 cards.
+T-1028,C117,2026-10-01,Sales call,2,Loading a large board freezes my browser tab.
+T-1029,C174,2026-12-13,App review,1,Boards got really slow since the last release.
+T-1030,C111,2026-12-07,App review,2,Scrolling a big board lags so much that I use the list view.
+T-1031,C175,2026-11-29,In-app form,2,Dragging a card on the board stutters and drops it in the wrong column.
+T-1032,C112,2026-12-17,In-app form,1,Our main board is so slow to load that standup starts late.
+T-1033,C148,2026-11-20,Sales call,2,The board view hangs when I open it on my tablet.
+T-1034,C164,2026-11-25,Support ticket,1,Loading the board on mobile data takes forever.
+T-1035,C150,2026-11-29,Support ticket,1,Switching between boards is painfully slow every morning.
+T-1036,C145,2026-12-03,App review,1,The board crashes when I filter by label with many cards.
+T-1037,C136,2026-11-30,Support ticket,1,Board loading spinner stays for a minute and then shows a blank page.
+T-1038,C158,2026-11-13,Sales call,3,We were double charged for the annual plan this month.
+T-1039,C136,2026-10-01,Sales call,2,The invoice shows eight seats but we only have five.
+T-1040,C125,2026-10-31,App review,2,Cancelled the plan and still got charged on my card.
+T-1041,C115,2026-10-26,In-app form,2,Billing charged us for users we removed in September.
+T-1042,C126,2026-10-05,In-app form,1,The invoice has no tax number so our finance team rejects it.
+T-1043,C105,2026-10-24,Support ticket,1,Billing page fails with an error when I update the card.
+T-1044,C167,2026-10-20,Support ticket,2,I was charged in dollars although the invoice says euros.
+T-1045,C150,2026-11-11,Support ticket,1,Still waiting for a refund after the wrong invoice in October.
+T-1046,C149,2026-11-18,Sales call,2,Downgraded our plan and billing still charged the old price.
+T-1047,C116,2026-11-20,Support ticket,2,Login fails with an unknown error on Safari.
+T-1048,C142,2026-10-23,Sales call,2,The app logs me out every morning and asks for a new password.
+T-1049,C144,2026-09-24,In-app form,2,Password reset link expires before the email even arrives.
+T-1050,C155,2026-10-27,App review,2,Single sign-on login loops back to the same page.
+T-1051,C167,2026-10-14,In-app form,2,Cannot login after changing my password on another device.
+T-1052,C172,2026-11-24,Sales call,1,The login code never arrives by SMS.
+T-1053,C149,2026-12-02,Support ticket,1,Two factor login locked me out while travelling.
+T-1054,C126,2026-10-30,In-app form,1,Login button does nothing on the Android app.
+T-1055,C104,2026-11-29,App review,1,"Search never finds tasks by their description, only the title."
+T-1056,C122,2026-11-27,App review,1,Searching for an exact task name gives zero results.
+T-1057,C132,2026-11-29,In-app form,3,Search results ignore archived projects with no warning.
+T-1058,C168,2026-11-24,Sales call,2,"Search is useless in large workspaces, results are in random order."
+T-1059,C134,2026-10-05,Support ticket,3,Typing one wrong letter means search returns nothing.
+T-1060,C102,2026-09-24,Sales call,2,Search does not look inside attachments or comments.
+T-1061,C114,2026-11-02,In-app form,2,I can't find old tasks because search only covers the last 90 days.
+T-1062,C168,2026-12-05,In-app form,4,Please add a two-way Google Calendar integration.
+T-1063,C121,2026-09-24,Support ticket,4,We need Outlook calendar sync so deadlines show up next to meetings.
+T-1064,C118,2026-12-11,Support ticket,4,It would be great to see task due dates in my Google Calendar.
+T-1065,C141,2026-12-11,Support ticket,3,"Please add calendar integration, I copy every deadline by hand."
+T-1066,C117,2026-10-19,App review,3,Would love to have an option to drag tasks onto a calendar.
+T-1067,C170,2026-10-25,Support ticket,3,Can you add an iCal feed so due dates appear in any calendar?
+T-1068,C173,2026-10-17,Sales call,3,"We need a calendar view for the whole team, not only per project."
+T-1069,C125,2026-11-07,App review,4,I want to be able to block time in my calendar straight from a task.
+T-1070,C166,2026-11-22,In-app form,3,"Please support Google Calendar, it is the only thing keeping us on another tool."
+T-1071,C123,2026-10-10,Support ticket,3,Need a calendar integration before we can roll this out to sales.
+T-1072,C160,2026-10-28,App review,3,Please add PDF export for the weekly status report.
+T-1073,C166,2026-10-04,Sales call,3,We need to export time reports to Excel for our client.
+T-1074,C106,2026-11-16,Support ticket,3,It would be helpful to schedule a report export every Friday.
+T-1075,C148,2026-10-15,In-app form,3,Please let us export a filtered task list as CSV.
+T-1076,C142,2026-10-16,App review,4,"Can you add an export of comments, our auditor asks for them?"
+T-1077,C144,2026-12-11,Sales call,4,Need a report export with our company logo.
+T-1078,C143,2026-10-27,Sales call,3,I want to export the burndown chart to PowerPoint.
+T-1079,C124,2026-11-16,App review,3,Please allow exporting reports for more than one project at once.
+T-1080,C146,2026-11-04,App review,3,Would like to have an API to export report data into our warehouse.
+T-1081,C152,2026-10-21,Support ticket,3,Please add recurring tasks that repeat on weekdays only.
+T-1082,C128,2026-11-29,App review,4,We need recurring checklists for monthly closing.
+T-1083,C131,2026-11-11,Sales call,4,It would be nice to have recurring tasks that skip public holidays.
+T-1084,C149,2026-11-17,App review,3,Please let users repeat a task every second Tuesday.
+T-1085,C171,2026-10-04,In-app form,3,I want to be able to copy subtasks when a recurring task repeats.
+T-1086,C171,2026-11-27,App review,4,Need recurring tasks with a different assignee each time.
+T-1087,C164,2026-11-10,App review,3,Would love to have recurring tasks pause while someone is on leave.
+T-1088,C107,2026-11-15,In-app form,3,Please add dark mode.
+T-1089,C107,2026-12-07,In-app form,4,Any plans for dark mode? My eyes hurt at night.
+T-1090,C107,2026-12-14,Sales call,4,"Dark mode please, every other app has it."
+T-1091,C107,2026-09-25,Support ticket,4,"Still waiting for dark mode, please add it soon."
+T-1092,C107,2026-11-13,In-app form,3,I want dark mode on mobile and desktop.
+T-1093,C162,2026-09-28,App review,5,"The new timeline is excellent, planning takes half the time."
+T-1094,C160,2026-10-24,App review,4,Setup was easy and my whole team was working within an hour.
+T-1095,C154,2026-10-10,App review,5,"Love the keyboard shortcuts, they make daily planning fast."
+T-1096,C168,2026-11-19,App review,5,Support answered within ten minutes and solved it.
+T-1097,C154,2026-10-11,App review,4,"Clean design, and the checklist templates saved us hours."
+T-1098,C168,2026-11-19,App review,5,"Great tool for small teams, we moved from spreadsheets and never looked back."
+T-1099,C115,2026-10-09,App review,5,"Really intuitive, even my least technical colleague enjoys it."
+T-1100,C173,2026-11-25,App review,5,The mobile widget is fantastic for quick notes.
+T-1101,C132,2026-12-06,App review,4,Sharing a project with clients is smooth.
+T-1102,C102,2026-11-25,App review,4,Best task app we have tried this year.
+T-1103,C105,2026-10-26,App review,5,The onboarding checklist was helpful and short.
+T-1104,C121,2026-10-05,App review,4,"Comments and mentions keep our remote team together, love it."
+T-1105,C146,2026-12-01,App review,5,Assigning work in bulk is a great time saver.
+T-1106,C118,2026-10-18,App review,5,Excellent value for a five person team.
+T-1107,C157,2026-10-01,In-app form,,How do I transfer a project to another owner?
+T-1108,C142,2026-10-25,Sales call,,Is there a limit on guests in the free plan?
+T-1109,C175,2026-12-01,App review,,Can I restore a task I deleted last week?
+T-1110,C156,2026-11-20,In-app form,,What happens to our data when we cancel?
+T-1111,C128,2026-11-20,App review,2,"Sync failed again, please call me on +91 98765 43210 or write to meera.k@example.com."
+T-1112,C142,2026-12-19,Sales call,3,My name is Arjun Mehta and billing charged my card 4111 1111 1111 1111 twice.
+T-1113,C142,2026-10-20,In-app form,2,"Great job breaking the board again, love waiting a minute for it to load."
+T-1114,C129,2026-11-30,In-app form,2,"La aplicación es muy lento para cargar el tablero, por favor ayuda."
+T-1115,C125,2026-12-18,Support ticket,2,TASKS I EDIT ON MY PHONE NEVER SYNC TO THE WEB VERSION.
+T-1116,C167,2026-12-01,App review,3,ok
+T-1117,C132,2026-12-01,App review,3,https://free-prizes.example.com
+T-1118,C111,2026-12-01,App review,3,aaaaaaa
+T-1119,C147,2026-12-01,App review,3,
+T-1120,C147,2026-12-01,App review,3,Click here to win free crypto today

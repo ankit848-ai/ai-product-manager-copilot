@@ -1,0 +1,97 @@
+message,theme
+Tasks I edit on my phone never sync to the web version.,Sync loses changes
+"Sync is broken again, half of my checklist changes were lost.",Sync loses changes
+Two of us edited the same task and the sync silently dropped my changes.,Sync loses changes
+Offline edits disappear once the app reconnects and syncs.,Sync loses changes
+"Sync takes ten minutes, so my team works from old task lists.",Sync loses changes
+My changes were lost after the sync failed with no error message.,Sync loses changes
+The desktop app shows tasks that I deleted on mobile yesterday. Sync is unreliable.,Sync loses changes
+"Since the 4.2 update, sync gets stuck at 90 percent.",Sync loses changes
+Lost a full afternoon of edits because sync failed in the background.,Sync loses changes
+Sync conflict overwrote the project plan my colleague had updated.,Sync loses changes
+Offline mode is useless when the sync throws away what I typed on the train.,Sync loses changes
+Comments sync fine but due date changes never sync across devices.,Sync loses changes
+Sync keeps failing on hotel wifi and I only find out hours later.,Sync loses changes
+Had to retype the checklist because sync reverted it.,Sync loses changes
+I get forty notification emails a day for tiny comment changes.,Too many notifications
+"Notifications are out of control, every status change pings the whole team.",Too many notifications
+Push notifications arrive three hours late.,Too many notifications
+"Turning off email notifications does nothing, they keep coming.",Too many notifications
+"Too many notifications, my team has started to ignore all of them.",Too many notifications
+Notification settings reset themselves every week.,Too many notifications
+I was mentioned in a comment and got no notification at all.,Too many notifications
+"The same notification shows up on email, phone and desktop.",Too many notifications
+Notifications for tasks I am not even assigned to are really annoying.,Too many notifications
+The notification sound plays during meetings even on mute.,Too many notifications
+Muted a project but the notifications still arrive.,Too many notifications
+Reminder notifications come after the deadline has passed.,Too many notifications
+The board takes twelve seconds to load with 300 cards.,Slow board loading
+Loading a large board freezes my browser tab.,Slow board loading
+Boards got really slow since the last release.,Slow board loading
+Scrolling a big board lags so much that I use the list view.,Slow board loading
+Dragging a card on the board stutters and drops it in the wrong column.,Slow board loading
+Our main board is so slow to load that standup starts late.,Slow board loading
+The board view hangs when I open it on my tablet.,Slow board loading
+Loading the board on mobile data takes forever.,Slow board loading
+Switching between boards is painfully slow every morning.,Slow board loading
+The board crashes when I filter by label with many cards.,Slow board loading
+Board loading spinner stays for a minute and then shows a blank page.,Slow board loading
+We were double charged for the annual plan this month.,Billing charged wrongly
+The invoice shows eight seats but we only have five.,Billing charged wrongly
+Cancelled the plan and still got charged on my card.,Billing charged wrongly
+Billing charged us for users we removed in September.,Billing charged wrongly
+The invoice has no tax number so our finance team rejects it.,Billing charged wrongly
+Billing page fails with an error when I update the card.,Billing charged wrongly
+I was charged in dollars although the invoice says euros.,Billing charged wrongly
+Still waiting for a refund after the wrong invoice in October.,Billing charged wrongly
+Downgraded our plan and billing still charged the old price.,Billing charged wrongly
+Login fails with an unknown error on Safari.,Login and sign-in fails
+The app logs me out every morning and asks for a new password.,Login and sign-in fails
+Password reset link expires before the email even arrives.,Login and sign-in fails
+Single sign-on login loops back to the same page.,Login and sign-in fails
+Cannot login after changing my password on another device.,Login and sign-in fails
+The login code never arrives by SMS.,Login and sign-in fails
+Two factor login locked me out while travelling.,Login and sign-in fails
+Login button does nothing on the Android app.,Login and sign-in fails
+"Search never finds tasks by their description, only the title.",Search misses results
+Searching for an exact task name gives zero results.,Search misses results
+Search results ignore archived projects with no warning.,Search misses results
+"Search is useless in large workspaces, results are in random order.",Search misses results
+Typing one wrong letter means search returns nothing.,Search misses results
+Search does not look inside attachments or comments.,Search misses results
+I can't find old tasks because search only covers the last 90 days.,Search misses results
+Please add a two-way Google Calendar integration.,Calendar integration
+We need Outlook calendar sync so deadlines show up next to meetings.,Calendar integration
+It would be great to see task due dates in my Google Calendar.,Calendar integration
+"Please add calendar integration, I copy every deadline by hand.",Calendar integration
+Would love to have an option to drag tasks onto a calendar.,Calendar integration
+Can you add an iCal feed so due dates appear in any calendar?,Calendar integration
+"We need a calendar view for the whole team, not only per project.",Calendar integration
+I want to be able to block time in my calendar straight from a task.,Calendar integration
+"Please support Google Calendar, it is the only thing keeping us on another tool.",Calendar integration
+Need a calendar integration before we can roll this out to sales.,Calendar integration
+Please add PDF export for the weekly status report.,Export reports
+We need to export time reports to Excel for our client.,Export reports
+It would be helpful to schedule a report export every Friday.,Export reports
+Please let us export a filtered task list as CSV.,Export reports
+"Can you add an export of comments, our auditor asks for them?",Export reports
+Need a report export with our company logo.,Export reports
+I want to export the burndown chart to PowerPoint.,Export reports
+Please allow exporting reports for more than one project at once.,Export reports
+Would like to have an API to export report data into our warehouse.,Export reports
+Please add recurring tasks that repeat on weekdays only.,Recurring tasks
+We need recurring checklists for monthly closing.,Recurring tasks
+It would be nice to have recurring tasks that skip public holidays.,Recurring tasks
+Please let users repeat a task every second Tuesday.,Recurring tasks
+I want to be able to copy subtasks when a recurring task repeats.,Recurring tasks
+Need recurring tasks with a different assignee each time.,Recurring tasks
+Would love to have recurring tasks pause while someone is on leave.,Recurring tasks
+Please add dark mode.,Dark mode
+Any plans for dark mode? My eyes hurt at night.,Dark mode
+"Dark mode please, every other app has it.",Dark mode
+"Still waiting for dark mode, please add it soon.",Dark mode
+I want dark mode on mobile and desktop.,Dark mode
+"Sync failed again, please call me on +91 98765 43210 or write to meera.k@example.com.",Sync loses changes
+My name is Arjun Mehta and billing charged my card 4111 1111 1111 1111 twice.,Billing charged wrongly
+"Great job breaking the board again, love waiting a minute for it to load.",Slow board loading
+"La aplicación es muy lento para cargar el tablero, por favor ayuda.",Slow board loading
