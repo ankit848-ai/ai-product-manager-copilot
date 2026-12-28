@@ -46,6 +46,14 @@ If you used an earlier version, open **Themes** and choose **Run analysis again*
 
 Set `JWT_SECRET` in `.env`, then run `docker compose up --build` and open http://localhost:4000.
 
+### If it doesn't start on Windows
+
+| What you see | What to do |
+|---|---|
+| MongoDB closed with code `3221225477` or `3221225781` | Run `winget install Microsoft.VCRedist.2015+.x64` (or `winget upgrade` if it is already installed), then restart the computer |
+| `npm` can't be loaded because running scripts is disabled | Use `npm.cmd` instead of `npm` |
+| Setup stops with "being used by another process" | An antivirus scan is holding a file. Run `npm run setup` again |
+
 ### Turn on Gemini (optional)
 
 The app works offline. A Gemini key gives better theme names, fuller PRDs and more natural answers.
