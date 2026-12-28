@@ -1,21 +1,68 @@
+import base64
+import io
 import json
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
-import httpx
+import pandas as pd
 import pytest
+from docx import Document
 from fastapi.testclient import TestClient
 
-from app import chat, documents, llm, main, sentiment, text, themes
+from app import agents, chat, cleaning, documents, llm, loaders, main, sentiment, store, text, themes, vectors
 
 client = TestClient(main.app, headers={"x-service-token": "local-dev-token"})
+WS = "a" * 24
 EVIDENCE = [{"id": f"id{n}", "ref": f"F-{n}", "text": t, "source": "App review"} for n, t in enumerate(["Please add dark mode for the board", "Dark mode please, my eyes hurt at night", "Need dark mode on mobile"], 1)]
 OPPORTUNITY = {"name": "Dark mode", "kind": "feature_request", "mentions": 3, "uniqueCustomers": 2}
 
 
+def feedback(texts, start=0, category="Complaint"):
+    return [{"id": f"{n:024x}", "ref": f"F-{n}", "text": t, "sentiment": "negative", "category": category, "customerId": f"c{n}"} for n, t in enumerate(texts, start)]
+
+
+class Gemini:
+    """A stand-in for the Gemini API, so tests run the real LangChain client."""
+
+    def __init__(self):
+        self.calls, self.answer = [], lambda _path: (200, "{}")
+        fake = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                self.rfile.read(int(self.headers.get("content-length", 0)))
+                fake.calls.append(self.path)
+                status, reply = fake.answer(self.path)
+                body = {"candidates": [{"content": {"role": "model", "parts": [{"text": reply}]}, "finishReason": "STOP"}]} if status == 200 else {"error": {"code": status, "message": reply, "status": "UNAVAILABLE" if status == 503 else "INVALID_ARGUMENT"}}
+                data = json.dumps(body).encode()
+                self.send_response(status)
+                self.send_header("content-type", "application/json")
+                self.send_header("content-length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def log_message(self, *_a):
+                pass
+
+        self.server = HTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+
+@pytest.fixture
+def gemini(monkeypatch):
+    fake = Gemini()
+    monkeypatch.setenv("GEMINI_API_KEY", "x")
+    monkeypatch.setenv("GEMINI_BASE_URL", f"http://127.0.0.1:{fake.server.server_port}")
+    yield fake
+    fake.server.shutdown()
+
+
 @pytest.fixture(autouse=True)
-def offline(monkeypatch):
+def offline(monkeypatch, tmp_path):
     monkeypatch.setenv("GEMINI_API_KEY", "")
     monkeypatch.setenv("AI_SERVICE_TOKEN", "local-dev-token")
-    monkeypatch.setattr(llm.time, "sleep", lambda _s: None)
+    monkeypatch.setenv("CHROMA_PATH", str(tmp_path))
+    vectors.client.cache_clear()
 
 
 @pytest.mark.parametrize("raw,hidden", [
@@ -61,30 +108,25 @@ def test_invalid_citations_are_dropped_and_flagged(monkeypatch):
     assert c["goals"][0]["status"] == "assumption"
 
 
-def test_gemini_failure_is_retried_then_reported(monkeypatch):
-    monkeypatch.setenv("GEMINI_API_KEY", "x")
-    calls = []
-
-    def post(*_a, **_k):
-        calls.append(1)
-        return httpx.Response(503, json={"error": {"message": "overloaded"}})
-
-    monkeypatch.setattr(llm.httpx, "post", post)
+def test_gemini_failure_is_retried_then_reported(gemini):
+    gemini.answer = lambda _p: (503, "overloaded")
     out = documents.generate(OPPORTUNITY, EVIDENCE, [])
-    assert len(calls) == 4 and out["mode"] == "offline" and "overloaded" in out["llmError"] and out["content"]["requirements"]
+    assert len(gemini.calls) == 4 and out["mode"] == "offline" and "overloaded" in out["llmError"] and out["content"]["requirements"]
 
 
-def test_gemini_reply_is_parsed(monkeypatch):
-    monkeypatch.setenv("GEMINI_API_KEY", "x")
-    body = {"candidates": [{"content": {"parts": [{"text": json.dumps({"ok": 1})}]}}]}
-    monkeypatch.setattr(llm.httpx, "post", lambda *_a, **_k: httpx.Response(200, json=body))
-    assert llm.json_reply("hi") == {"ok": 1}
+def test_gemini_reply_is_parsed(gemini):
+    gemini.answer = lambda _p: (200, '{"ok": 1, "braces": "{x}"}')
+    assert llm.json_reply('Return {"ok": 1} {unknown}') == {"ok": 1, "braces": "{x}"}
+    gemini.answer = lambda _p: (200, "sorry")
+    with pytest.raises(llm.LLMError):
+        llm.json_reply("hi")
 
 
 def test_theme_accuracy_on_demo_labels():
     import evaluate
-    result = evaluate.score(evaluate.load("../data/tasklane_theme_labels.csv"))
-    assert result["precision"] >= 0.85 and result["placed"] >= 0.9
+    labels = evaluate.load("../data/tasklane_theme_labels.csv")
+    result, plain = evaluate.score(labels), evaluate.score(labels, embeddings=False)
+    assert result["precision"] >= 0.92 and result["placed"] >= 0.9 and result["precision"] > plain["precision"] >= 0.85
 
 
 def test_small_or_wordless_input_does_not_crash():
@@ -92,39 +134,103 @@ def test_small_or_wordless_input_does_not_crash():
     themes.extract([{"id": str(n), "text": "very good nice"} for n in range(6)], "pain_point")
 
 
-def test_large_sets_skip_embeddings_but_are_still_named(monkeypatch):
+def test_large_sets_use_the_local_model_and_are_still_named(monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "x")
     monkeypatch.setenv("GEMINI_EMBED_MAX", "10")
-    monkeypatch.setattr(llm, "embed", lambda _t: pytest.fail("embedded a large set"))
+    monkeypatch.setattr(llm, "embeddings", lambda: pytest.fail("embedded a large set with Gemini"))
     monkeypatch.setattr(llm, "json_reply", lambda _p: [{"group": 0, "name": "Video keeps buffering", "summary": "It stalls."}])
-    items = [{"id": f"{n}", "text": t} for n, t in enumerate(["constant buffering on video", "cannot cancel my subscription"] * 10)]
-    out = themes.extract(items, "pain_point")
-    assert "Video keeps buffering" in [g["name"] for g in out["groups"]] and out["method"].endswith("named by Gemini")
+    out = agents.analyse(feedback(["constant buffering on video", "cannot cancel my subscription"] * 10))
+    assert "Video keeps buffering" in [g["name"] for g in out["groups"]] and out["method"].endswith("named by Gemini") and out["embeddingModel"] == vectors.LOCAL
 
 
-def test_a_failed_embedding_still_gets_names(monkeypatch):
-    monkeypatch.setenv("GEMINI_API_KEY", "x")
-
-    def quota(_t):
-        raise llm.LLMError("429")
-
-    monkeypatch.setattr(llm, "embed", quota)
-    monkeypatch.setattr(llm, "json_reply", lambda _p: [{"group": 0, "name": "Named", "summary": ""}])
-    out = themes.extract([{"id": f"{n}", "text": t} for n, t in enumerate(["constant buffering on video", "cannot cancel my subscription"] * 5)], "pain_point")
-    assert out["llmError"] is None and "Named" in [g["name"] for g in out["groups"]]
+def test_a_failed_gemini_embedding_uses_the_local_model(gemini):
+    gemini.answer = lambda path: (503, "quota") if "embed" in path.lower() else (200, '[{"group": 0, "name": "Named", "summary": ""}]')
+    out = agents.analyse(feedback(["constant buffering on video", "cannot cancel my subscription"] * 5), WS)
+    assert out["llmError"] is None and "Named" in [g["name"] for g in out["groups"]] and out["embeddingModel"] == vectors.LOCAL
 
 
-def test_a_busy_model_falls_back_to_the_backup(monkeypatch):
-    monkeypatch.setenv("GEMINI_API_KEY", "x")
-    used = []
+def test_themes_survive_without_any_embedding_model(monkeypatch):
+    def broken(*_a):
+        raise RuntimeError("no model")
 
-    def post(url, **_k):
-        used.append(url)
-        ok = {"candidates": [{"content": {"parts": [{"text": "[]"}]}}]}
-        return httpx.Response(200, json=ok) if "lite" in url else httpx.Response(503, json={"error": {"message": "busy"}})
+    monkeypatch.setattr(vectors, "index", broken)
+    out = agents.analyse(feedback(["constant buffering on video", "cannot cancel my subscription"] * 5), WS)
+    assert out["groups"] and out["method"] == "TF-IDF + NMF"
 
-    monkeypatch.setattr(llm.httpx, "post", post)
-    assert llm.json_reply("hi") == [] and "lite" in used[-1] and len(used) == 2
+
+def test_chroma_embeds_only_new_feedback_and_forgets_deleted(monkeypatch):
+    items = feedback(["the app keeps freezing", "charged twice this month", "dark mode please"])
+    vectors.index(WS, items)
+    seen, real = [], vectors.LocalEmbeddings.embed_documents
+    monkeypatch.setattr(vectors.LocalEmbeddings, "embed_documents", lambda self, t: seen.extend(t) or real(self, t))
+    v, _ = vectors.index(WS, items[1:] + feedback(["export to excel is missing"], start=9))
+    assert seen == ["export to excel is missing"] and v.shape == (3, 384)
+    found = vectors.search(WS, "I was billed two times", 5)
+    assert found[0][0] == items[1]["id"] and items[0]["id"] not in [i for i, _s in found]
+    assert vectors.search("b" * 24, "I was billed two times") == []
+
+
+def test_chat_finds_feedback_that_uses_other_words():
+    items = feedback(["The app keeps freezing on my tablet", "Freezes every time I press play", "Charged twice this month"])
+    agents.analyse(items, WS)
+    out = chat.answer("Does the app hang?", items, [], [], "in this workspace", WS)
+    assert out["enough"] and items[0]["id"] in [c for s in out["segments"] for c in s["citations"]]
+    assert not chat.answer("What do customers say about cryptocurrency wallets?", items, [], [], "in this workspace", WS)["enough"]
+
+
+def test_similar_looking_words_stay_apart():
+    assert themes.stem("ads") != themes.stem("added") == themes.stem("adding") and themes.stem("crashes") == themes.stem("crashing")
+
+
+def test_severity_and_the_human_review_gate():
+    assert agents.severity_of(["I was charged twice", "refund me", "it crashes", "nice colour"])["level"] == "high"
+    assert agents.severity_of(["the font is small"] * 5)["level"] == "low"
+    assert documents.generate(OPPORTUNITY, EVIDENCE, [], decision="Rejected")["content"] is None
+
+
+def test_pandas_cleaning_handles_missing_values_and_repeats():
+    df = cleaning.clean([{"text": t, "rating": r, "customerId": c} for t, r, c in [
+        ("N/A", 5, "c1"), (None, None, None), ("Sync is broken again", "4", "c1"), ("Sync is broken again!", 99, "c1"), ("Sync is broken again", None, "c2")]])
+    assert df["reject"].tolist()[:2] == ["Empty", "Empty"] and df["reject"].tolist()[3] == "Duplicate"
+    assert df["reject"].isna().tolist() == [False, False, True, False, True]
+    assert df["rating"].tolist()[2] == 4 and df["rating"].isna().tolist()[3]
+
+
+def test_excel_word_and_pdf_files_become_rows():
+    sheet = io.BytesIO()
+    pd.DataFrame({"Review": ["Too slow", None], "Stars": [2, None]}).to_excel(sheet, index=False)
+    assert loaders.load("xlsx", sheet.getvalue()) == [{"Review": "Too slow", "Stars": "2"}]
+    word, doc = io.BytesIO(), Document()
+    for line in ("Asha: The export button is hidden.", "Ben: I could not find it either.", "Asha: Please add dark mode."):
+        doc.add_paragraph(line)
+    doc.save(word)
+    assert loaders.load("docx", word.getvalue())[0] == {"text": "The export button is hidden."}
+    assert loaders.split_notes("- The sync is slow and\n  loses my work\n- Add a calendar") == [{"text": "The sync is slow and loses my work"}, {"text": "Add a calendar"}]
+    r = client.post("/extract", json={"kind": "pdf", "data": base64.b64encode(b"not a pdf").decode()})
+    assert r.status_code == 400 and "could not be read" in r.json()["detail"]
+
+
+@pytest.mark.skipif(not store.ready(), reason="PostgreSQL isn't running")
+def test_reports_come_from_postgres_and_stay_inside_the_workspace():
+    row = {"ref": "F-1", "text": "slow", "source": "App", "customer_id": "c1", "category": "Bug", "sentiment": "negative", "rating": 2, "day": "2026-12-01"}
+    for ws, n in (("c" * 24, 2), ("d" * 24, 1)):
+        for _ in range(2):  # saving twice replaces, never doubles
+            assert client.put(f"/report/{ws}", json={"name": "Test", "feedback": [{**row, "id": f"{ws[:20]}{i:04d}"} for i in range(n)]}).status_code == 200
+    r = client.get(f"/report/{'c' * 24}").json()
+    assert r["total"] == 2 and r["customers"] == 1 and r["rating"] == 2.0 and r["cube"][0]["items"] == 2 and r["cube"][0]["week"] == "2026-11-30"
+    assert client.get(f"/report/{'e' * 24}").status_code == 503
+
+
+def test_a_busy_model_falls_back_to_the_backup(gemini):
+    gemini.answer = lambda path: (200, "[]") if "lite" in path else (503, "busy")
+    assert llm.json_reply("hi") == [] and "lite" in gemini.calls[-1] and len(gemini.calls) == 2
+
+
+def test_a_wrong_key_is_reported_without_trying_the_backup(gemini):
+    gemini.answer = lambda _p: (400, "API key not valid")
+    with pytest.raises(llm.LLMError, match="API key not valid"):
+        llm.json_reply("hi")
+    assert len(gemini.calls) == 1
 
 
 def test_numbers_must_come_from_the_evidence():

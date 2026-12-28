@@ -8,10 +8,11 @@ import { root } from "./config.ts";
 import { ai } from "./ai.ts";
 import { HttpError, hash, matches, member, needs, objectId, onError, sign, signedIn } from "./http.ts";
 import { Analytics, ChatMessage, Doc, FeatureRequest, Feedback, Import, Job, Priority, Theme, User, Workspace, type Kind } from "./models.ts";
-import { FIELDS, readFile, suggest, type Mapping } from "./parse.ts";
+import { FIELDS, readAny, readFile, suggest, type Mapping } from "./parse.ts";
 import { enqueue, enqueueImport } from "./jobs.ts";
 import { dashboard, groups, lastDate, linkUsage, measure, type Metric } from "./insights.ts";
 import { formula, rescore, type Framework, type Inputs } from "./priorities.ts";
+import { report, touch } from "./report.ts";
 import { timeWindow } from "./window.ts";
 import { toMarkdown, toPdf, type Prd } from "./export.ts";
 
@@ -29,8 +30,8 @@ const email = z.email("Enter a valid email address.").max(200).transform((v) => 
 const session = (u: { id: string; name: string; email: string }) => ({ token: sign(u.id), user: { id: u.id, name: u.name, email: u.email } });
 
 app.get("/api/health", async (_req, res) => {
-  const service = await ai<{ llm: boolean; model: string | null; sentimentModel: unknown }>("/health").catch(() => null);
-  res.json({ database: mongoose.connection.readyState === 1, ai: !!service, llm: service?.llm ?? false, model: service?.model ?? null });
+  const service = await ai<{ reports: boolean; llm: boolean; model: string | null; sentimentModel: unknown }>("/health").catch(() => null);
+  res.json({ database: mongoose.connection.readyState === 1, ai: !!service, llm: service?.llm ?? false, model: service?.model ?? null, reports: service?.reports ?? false });
 });
 app.post("/api/auth/register", async (req, res) => {
   const b = z.object({ name: z.string().trim().min(1, "Enter your name.").max(80), email, password: z.string().min(8, "Use at least 8 characters.").refine((p) => Buffer.byteLength(p) <= 72, "Use at most 72 characters.") }).parse(req.body);
@@ -106,16 +107,16 @@ w.delete("/members/:id", admin, async (req, res) => {
 });
 
 /* ---------- Import ---------- */
-function rowsOf(req: Request) {
+async function rowsOf(req: Request) {
   if (!req.file) throw new HttpError(400, "Choose a file first.");
   const name = Buffer.from(req.file.originalname, "latin1").toString("utf8").slice(0, 200);
-  const rows = readFile(name, req.file.buffer);
+  const rows = await readAny(name, req.file.buffer);
   if (!rows.length) throw new HttpError(400, "The file has no rows.");
   if (rows.length > MAX_ROWS) throw new HttpError(400, `The file has ${rows.length} rows. Import up to ${MAX_ROWS} at a time.`);
   return { name, rows };
 }
-w.post("/imports/preview", pm, upload.single("file"), (req, res) => {
-  const { name, rows } = rowsOf(req);
+w.post("/imports/preview", pm, upload.single("file"), async (req, res) => {
+  const { name, rows } = await rowsOf(req);
   res.json({ fileName: name, total: rows.length, columns: Object.keys(rows[0]), mapping: suggest(rows), sample: rows.slice(0, 5) });
 });
 async function startImport(workspaceId: Types.ObjectId, name: string, rows: ReturnType<typeof readFile>, mapping: Mapping, sourceName: string) {
@@ -125,7 +126,7 @@ async function startImport(workspaceId: Types.ObjectId, name: string, rows: Retu
   return { importId: record.id, jobId: job.id };
 }
 w.post("/imports", pm, upload.single("file"), async (req, res) => {
-  const { name, rows } = rowsOf(req);
+  const { name, rows } = await rowsOf(req);
   let given: unknown;
   try { given = JSON.parse(req.body.mapping ?? "{}"); } catch { throw new HttpError(400, "The column choices could not be read."); }
   const mapping = z.object(Object.fromEntries(FIELDS.map((f) => [f, z.string().optional()]))).parse(given) as Mapping;
@@ -159,7 +160,7 @@ function toMetrics(rows: Record<string, string>[]) {
 }
 w.get("/analytics", async (req, res) => void res.json(await Analytics.find({ workspaceId: req.ws._id }).sort({ feature: 1 }).lean()));
 w.post("/analytics", pm, upload.single("file"), async (req, res) => {
-  const { metrics, rejected } = toMetrics(rowsOf(req).rows);
+  const { metrics, rejected } = toMetrics((await rowsOf(req)).rows);
   if (!metrics.length) throw new HttpError(400, "Nothing was imported. The CSV needs the columns feature, metric and value.");
   await Analytics.bulkWrite(metrics.map((m) => ({ updateOne: { filter: { workspaceId: req.ws._id, feature: m.feature, metric: m.metric, period: m.period }, update: { $set: { value: m.value } }, upsert: true } })));
   await rescore(req.ws._id);
@@ -186,8 +187,19 @@ w.patch("/feedback/:id", pm, async (req, res) => {
   const b = z.object({ category: z.enum(["Bug", "Feature Request", "Complaint", "Praise", "Question"]).optional(), sentiment: z.enum(["negative", "neutral", "positive"]).optional() }).parse(req.body);
   const r = await Feedback.updateOne({ _id: objectId(req.params.id), workspaceId: req.ws._id }, { ...b, needsReview: false });
   if (!r.matchedCount) throw new HttpError(404, "Feedback not found.");
+  touch(req.ws._id);
   res.json({ ok: true });
 });
+
+/** Finds feedback by meaning, using the embeddings in ChromaDB. */
+w.get("/search", async (req, res) => {
+  const { q } = z.object({ q: z.string().trim().min(2, "Type what to look for.").max(300) }).parse(req.query);
+  const hits = await ai<{ id: string; score: number }[]>(`/search/${req.ws.id}?q=${encodeURIComponent(q)}`);
+  const rows = new Map((await Feedback.find({ workspaceId: req.ws._id, _id: { $in: hits.map((h) => h.id) } }, "ref rawText sentiment category source date").lean()).map((f) => [String(f._id), f]));
+  res.json(hits.flatMap((h) => { const f = rows.get(h.id); return f ? [{ ...f, score: h.score }] : []; }));
+});
+/** Structured report from PostgreSQL. */
+w.get("/report", async (req, res) => void res.json(await report(req.ws._id)));
 
 async function findGroup(req: Request, value: unknown) {
   const id = objectId(value), where = { _id: id, workspaceId: req.ws._id };
@@ -301,7 +313,7 @@ async function draft(req: Request, groupId: unknown, instructions: string) {
   if (!evidence.length) throw new HttpError(400, "This item has no feedback behind it.");
   const usage = linkUsage(g as never, (await Analytics.find({ workspaceId: req.ws._id }).lean()) as unknown as Metric[], kind === "feature_request");
   const out = await ai<{ content: Prd; mode: string; llmError: string | null }>("/prd", {
-    opportunity: { name: g.name, kind, mentions: g.mentions, uniqueCustomers: g.uniqueCustomers, reasoning: priority?.reasoning ?? "" }, analytics: usage ? [{ feature: usage.feature, ...usage.metrics }] : [], instructions,
+    opportunity: { name: g.name, kind, mentions: g.mentions, uniqueCustomers: g.uniqueCustomers, reasoning: priority?.reasoning ?? "" }, analytics: usage ? [{ feature: usage.feature, ...usage.metrics }] : [], instructions, workspaceId: req.ws.id, decision: priority?.decision ?? "Undecided",
     evidence: evidence.map((e) => ({ id: String(e._id), ref: e.ref, text: e.rawText, sentiment: e.sentiment, category: e.category, source: e.source })),
   });
   return { ...out, citations: await checkPrd(req, out.content), kind, featureId: g._id };
@@ -317,6 +329,7 @@ w.post("/documents", pm, async (req, res) => {
   const d = await draft(req, b.itemId, b.instructions);
   const note = d.mode === "gemini" ? "Drafted by Gemini" : "Drafted offline";
   const doc = await Doc.create({ workspaceId: req.ws._id, featureId: d.featureId, kind: d.kind, title: d.content.title, content: d.content, citations: d.citations, mode: d.mode, llmError: d.llmError, versions: [{ version: 1, at: new Date(), by: req.user.name, note, title: d.content.title, content: d.content }] });
+  touch(req.ws._id);
   res.status(201).json({ id: doc.id });
 });
 w.get("/documents/:id", async (req, res) => {
@@ -330,6 +343,7 @@ async function saveVersion(d: Awaited<ReturnType<typeof findDoc>>, content: Prd,
   d.markModified("content");
   d.versions.push({ version, at: new Date(), by, note, title: content.title, content });
   await d.save();
+  touch(d.workspaceId);
   return { version };
 }
 w.put("/documents/:id", pm, async (req, res) => {
@@ -348,8 +362,8 @@ w.post("/documents/:id/restore", pm, async (req, res) => {
   const content = structuredClone(old.content) as Prd;
   res.json(await saveVersion(d, content, await checkPrd(req, content), req.user.name, `Restored version ${b.version}`));
 });
-w.patch("/documents/:id", pm, async (req, res) => { const d = await findDoc(req); d.status = z.object({ status: z.enum(["Draft", "Approved"]) }).parse(req.body).status; await d.save(); res.json({ ok: true }); });
-w.delete("/documents/:id", pm, async (req, res) => { await (await findDoc(req)).deleteOne(); res.json({ ok: true }); });
+w.patch("/documents/:id", pm, async (req, res) => { const d = await findDoc(req); d.status = z.object({ status: z.enum(["Draft", "Approved"]) }).parse(req.body).status; await d.save(); touch(req.ws._id); res.json({ ok: true }); });
+w.delete("/documents/:id", pm, async (req, res) => { await (await findDoc(req)).deleteOne(); touch(req.ws._id); res.json({ ok: true }); });
 w.get("/documents/:id/export", async (req, res) => {
   const d = await findDoc(req), prd = d.content as Prd, src = await sources(req, d.citations), pdf = req.query.format === "pdf";
   const meta = `${req.ws.name}. Version ${d.version}, ${d.status.toLowerCase()}. ${new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}.`;
@@ -371,7 +385,7 @@ w.post("/chat", async (req, res) => {
     if (range.from || range.to) filter.date = { ...(range.from && { $gte: range.from }), ...(range.to && { $lt: range.to }), $ne: null };
     const items = await Feedback.find(filter).sort({ date: -1 }).limit(20_000).lean(), here = new Map(items.map((i) => [String(i._id), i])), { themes, requests } = await groups(req.ws._id);
     const counted = [...themes, ...requests].map((g) => { const f = [...g.exampleIds, ...g.feedbackIds].map(String).filter((x, n, a) => here.has(x) && a.indexOf(x) === n), c = f.map((x) => here.get(x)!.customerId).filter(Boolean); return { name: g.name, kind: g.kind, count: f.length, customers: c.length >= f.length / 2 && f.length ? new Set(c).size : null, feedbackIds: f }; }).sort((a, b) => (b.customers ?? b.count) - (a.customers ?? a.count) || b.count - a.count);
-    answer = await ai("/chat", { question, window: range.label, themes: counted, priorities: (await ranking(req)).slice(0, 8), items: items.map((i) => ({ id: String(i._id), ref: i.ref, text: i.rawText, sentiment: i.sentiment, category: i.category, customerId: i.customerId, source: i.source })) });
+    answer = await ai("/chat", { workspaceId: req.ws.id, question, window: range.label, themes: counted, priorities: (await ranking(req)).slice(0, 8), items: items.map((i) => ({ id: String(i._id), ref: i.ref, text: i.rawText, sentiment: i.sentiment, category: i.category, customerId: i.customerId, source: i.source })) });
     const cited = [...new Set(answer.segments.flatMap((s) => s.citations))].filter((i) => here.has(i));
     answer.segments.forEach((s) => (s.citations = s.citations.filter((i) => here.has(i))));
     answer.refs = Object.fromEntries(cited.map((i) => [i, here.get(i)!.ref]));

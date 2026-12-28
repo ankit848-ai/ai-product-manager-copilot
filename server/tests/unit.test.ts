@@ -14,7 +14,7 @@ test("the longest text column wins, so review titles aren't mistaken for reviews
 test("JSON and text files are read", () => {
   assert.equal(readFile("a.json", Buffer.from('{"items":[{"message":"hi there","n":1}]}'))[0].message, "hi there");
   assert.deepEqual(readFile("a.txt", Buffer.from("- first note\n\n2. second note")).map((r) => r.text), ["first note", "second note"]);
-  assert.throws(() => readFile("a.exe", Buffer.from("x")), /CSV, JSON or TXT/);
+  assert.throws(() => readFile("a.exe", Buffer.from("x")), /CSV, JSON, TXT/);
 });
 test("dates are day first, and impossible values become empty", () => {
   assert.equal(toDate("05/11/2026")?.toISOString().slice(0, 10), "2026-11-05");

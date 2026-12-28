@@ -26,7 +26,7 @@ export type ImportRow = { _id: string; fileName: string; status: string; rowsTot
 export type Job = { _id: string; type: "import" | "analysis"; status: string; progress: string; error?: string };
 export type Answer = { enough: boolean; segments: Claim[]; mode: string; llmError?: string | null; refs?: Record<string, string>; window?: string };
 export type Chat = { _id: string; question: string; answer: Answer; createdAt: string };
-export type Health = { database: boolean; ai: boolean; llm: boolean; model: string | null };
+export type Health = { database: boolean; ai: boolean; llm: boolean; reports: boolean; model: string | null };
 
 const KEY = "pm-copilot-token";
 export const token = { get: () => localStorage.getItem(KEY), set: (t: string) => localStorage.setItem(KEY, t), clear: () => localStorage.removeItem(KEY) };

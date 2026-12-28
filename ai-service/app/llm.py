@@ -1,15 +1,16 @@
-"""Gemini over REST. Failures are retried, then raised so the caller can show them."""
+"""Gemini through LangChain. Failures are retried, then raised so the caller can show them."""
 
 from __future__ import annotations
 
-import json
 import os
 import re
-import time
 
-import httpx
+from langchain_core.embeddings import Embeddings
+from langchain_core.output_parsers import JsonOutputParser
+from langchain_core.prompts import ChatPromptTemplate
+from langchain_google_genai import ChatGoogleGenerativeAI, GoogleGenerativeAIEmbeddings
 
-BASE = "https://generativelanguage.googleapis.com/v1beta/models"
+BUSY = re.compile(r"\b(429|50[0234]|RESOURCE_EXHAUSTED|UNAVAILABLE)\b|timed? ?out|Timeout|Connect", re.I)
 
 
 class LLMError(RuntimeError):
@@ -21,63 +22,41 @@ def configured() -> bool:
 
 
 def model() -> str:
-    return os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
+    return os.getenv("GEMINI_MODEL") or "gemini-3.8-flash"
 
 
-def _post(path: str, body: dict, attempts: int = 3, timeout: int = 60) -> dict:
-    last = "no response"
-    for attempt in range(attempts):
-        try:
-            r = httpx.post(f"{BASE}/{path}", json=body, headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"].strip()}, timeout=timeout)
-        except httpx.HTTPError as exc:
-            last = type(exc).__name__
-        else:
-            if r.status_code == 200:
-                return r.json()
-            try:
-                last = f"{r.status_code}: {r.json()['error']['message'][:200]}"
-            except Exception:
-                last = str(r.status_code)
-            if r.status_code not in (429, 500, 502, 503, 504):
-                break
-            wait = re.search(r'"retryDelay":\s*"(\d+)', r.text)  # Gemini says how long to wait when a per-minute limit is hit
-            if wait:
-                if attempt < attempts - 1 and int(wait.group(1)) <= 30:
-                    time.sleep(int(wait.group(1)) + 1)
-                    continue
-                break
-        if attempt < attempts - 1:
-            time.sleep(1.5 * 2**attempt)
-    raise LLMError(f"Gemini request failed ({last})")
+def embedding_model() -> str:
+    return os.getenv("GEMINI_EMBEDDING_MODEL") or "gemini-embedding-001"
 
 
-def embed(texts: list[str]) -> list[list[float]]:
-    name = os.getenv("GEMINI_EMBEDDING_MODEL", "gemini-embedding-001")
-    out: list[list[float]] = []
-    for i in range(0, len(texts), 100):
-        reqs = [{"model": f"models/{name}", "content": {"parts": [{"text": t[:2000]}]}, "taskType": "CLUSTERING", "outputDimensionality": 768} for t in texts[i : i + 100]]
-        data = _post(f"{name}:batchEmbedContents", {"requests": reqs})
-        out += [e["values"] for e in data.get("embeddings", [])]
-    if len(out) != len(texts):
-        raise LLMError("Gemini returned too few embeddings")
-    return out
+def _shared() -> dict:
+    base = os.getenv("GEMINI_BASE_URL")
+    return {"google_api_key": os.environ["GEMINI_API_KEY"].strip(), **({"base_url": base} if base else {})}
+
+
+def _chat(name: str, timeout: int, retries: int) -> ChatGoogleGenerativeAI:
+    # These are short writing tasks, so long reasoning only adds waiting time.
+    return ChatGoogleGenerativeAI(model=name, timeout=timeout, max_retries=retries, response_mime_type="application/json", thinking_level=os.getenv("GEMINI_THINKING") or "low", **_shared())
+
+
+def embeddings() -> Embeddings:
+    return GoogleGenerativeAIEmbeddings(model=embedding_model(), task_type="SEMANTIC_SIMILARITY", output_dimensionality=768, **_shared())
 
 
 def json_reply(prompt: str) -> object:
     """Ask the main model, then the lighter backup model if the main one is busy or out of quota."""
-    body = {
-        "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-        # These are short writing tasks, so long reasoning only adds waiting time.
-        "generationConfig": {"responseMimeType": "application/json", "thinkingConfig": {"thinkingLevel": os.getenv("GEMINI_THINKING", "low")}},
-    }
+    template = ChatPromptTemplate.from_messages([("human", "{prompt}")])
     backup = os.getenv("GEMINI_BACKUP_MODEL", "gemini-3.5-flash-lite").strip()
-    try:
-        data = _post(f"{model()}:generateContent", body, **({"attempts": 1, "timeout": 25} if backup else {}))
-    except LLMError as first:
-        if not backup or not re.search(r"\((429|5\d\d|\w*Timeout)", str(first)):
-            raise
-        data = _post(f"{backup}:generateContent", body)
-    try:
-        return json.loads("".join(p.get("text", "") for p in data["candidates"][0]["content"]["parts"]))
-    except (KeyError, IndexError, TypeError, ValueError) as exc:
-        raise LLMError("Gemini returned an answer that could not be read") from exc
+    plan = [(model(), 25, 1), (backup, 60, 3)] if backup else [(model(), 60, 3)]
+    for n, (name, timeout, retries) in enumerate(plan):
+        try:
+            reply = (template | _chat(name, timeout, retries)).invoke({"prompt": prompt})
+        except Exception as exc:
+            if n + 1 < len(plan) and BUSY.search(f"{type(exc).__name__} {exc}"):
+                continue
+            raise LLMError(f"Gemini request failed ({str(exc)[:200] or type(exc).__name__})") from exc
+        try:
+            return JsonOutputParser().invoke(reply)
+        except Exception as exc:
+            raise LLMError("Gemini returned an answer that could not be read") from exc
+    raise LLMError("Gemini request failed")

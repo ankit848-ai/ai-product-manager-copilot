@@ -1,19 +1,22 @@
 """Theme extraction and feature-request grouping.
 
-Feedback is turned into vectors, grouped, and named from its own words, so nothing depends on a fixed topic list.
- * Small sets with a Gemini key: Gemini embeddings and agglomerative clustering.
- * Everything else: TF-IDF vectors and non-negative matrix factorisation (NMF). A long review may join two themes.
-Either way, Gemini names the groups in one request when there is a key. Embedding thousands of reviews would use up a free quota.
+Feedback is embedded, clustered, and named from its own words, so nothing depends on a fixed topic list.
+ * Up to 400 items: agglomerative clustering (Ward), which was the most accurate on the labelled set.
+ * Larger sets: KMeans, which stays fast and was clearer on real reviews.
+ * If no embedding model is available: TF-IDF vectors and non-negative matrix factorisation (NMF).
+Gemini then names the groups in one request when there is a key.
 """
 
 from __future__ import annotations
 
-import os
 import re
 from collections import Counter
+from functools import lru_cache
 
 import numpy as np
-from sklearn.cluster import AgglomerativeClustering
+from nltk.stem.snowball import SnowballStemmer
+from nltk.tokenize import RegexpTokenizer
+from sklearn.cluster import AgglomerativeClustering, KMeans
 from sklearn.decomposition import NMF
 from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS, TfidfVectorizer
 
@@ -30,28 +33,22 @@ STOP = set(ENGLISH_STOP_WORDS) | set("""
     email number name ip link hai nahi ka ki ke very not too all any no yes sir hello hi thank thanks guys people love loved hate would could should us let able
     expect expected expecting start started look looking properly normal seen poco redmi boat brand company according mark range available totally
     function functions feature features option options quality performance usage return refund exchange customer service rate worthless total received receive
-    feature request support team possible right right now currently today yesterday ago later soon""".split())
+    thought tried try trying wish wished feature request support team possible right right now currently today yesterday ago later soon""".split())
 WORD = re.compile(r"[a-z][a-z'+-]{2,}|[245]g|2fa|ui")
-SUFFIXES = [("ies", "y"), ("sses", "ss"), ("ches", "ch"), ("shes", "sh"), ("ss", "ss"), ("s", "")]
+WORDS, SNOWBALL = RegexpTokenizer(WORD.pattern), SnowballStemmer("english")  # NLTK
+
+KEEP = {"added": "add", "adding": "add", "adds": "add"}  # Snowball turns "added" into "ad", the same as "ads"
 
 
+@lru_cache(maxsize=50_000)
 def stem(word: str) -> str:
-    """Light stemming, enough to join notification/notifications and crash/crashes/crashing."""
+    """Joins notification/notifications and crash/crashes/crashing."""
     word = word.split("'")[0]
-    for end, new in SUFFIXES:
-        if word.endswith(end) and len(word) > 4:
-            word = word[: len(word) - len(end)] + new
-            break
-    for end in ("ing", "ed"):
-        if word.endswith(end) and len(word) - len(end) >= 4:
-            word = word[: -len(end)]
-            if len(word) > 3 and word[-1] == word[-2] and word[-1] not in "sl":
-                word = word[:-1]
-    return word[:-1] if word.endswith("e") and len(word) > 4 else word
+    return KEEP.get(word) or SNOWBALL.stem(word)
 
 
 def tokens(text: str) -> list[str]:
-    return [stem(w) for w in WORD.findall(normalise(text)) if w not in STOP and stem(w) not in STOP]
+    return [stem(w) for w in WORDS.tokenize(normalise(text)) if w not in STOP and stem(w) not in STOP]
 
 
 def pick_k(n: int) -> int:
@@ -89,16 +86,28 @@ def _offline_groups(texts: list[str], k: int | None = None) -> tuple[list[list[i
 
 def _embedding_groups(vectors: np.ndarray) -> tuple[list[list[int]], list[int]]:
     v = vectors / (np.linalg.norm(vectors, axis=1, keepdims=True) + 1e-9)
-    labels = AgglomerativeClustering(n_clusters=min(pick_k(len(v)), len(v)), metric="cosine", linkage="average").fit_predict(v)
-    groups = [np.flatnonzero(labels == g).tolist() for g in sorted(set(labels))]
-    return [g for g in groups if len(g) >= 2], [i for g in groups if len(g) < 2 for i in g]
+    k = min(pick_k(len(v)), len(v))
+    labels = (AgglomerativeClustering(n_clusters=k, linkage="ward") if len(v) <= 400 else KMeans(n_clusters=k, n_init=10, random_state=0)).fit_predict(v)
+    groups, rest = [], []
+    for g in range(k):
+        members = np.flatnonzero(labels == g)
+        if not len(members):
+            continue
+        centre = v[members].mean(axis=0)
+        near = v[members] @ (centre / (np.linalg.norm(centre) + 1e-9)) >= 0.35  # items far from their group stay outside it
+        if near.sum() < 2:
+            rest += members.tolist()
+            continue
+        groups.append(members[near].tolist())
+        rest += members[~near].tolist()
+    return groups, rest
 
 
 def _surface(stems: list[str], texts: list[str]) -> list[str]:
     """Turn stems back into the word customers used most, dropping parts of phrases already chosen."""
     seen: Counter[tuple[str, str]] = Counter()
     for t in texts:
-        for w in WORD.findall(normalise(t)):
+        for w in WORDS.tokenize(normalise(t)):
             seen[(stem(w), w.split("'")[0])] += 1
     best = {}
     for (s, w), n in seen.items():
@@ -130,8 +139,8 @@ def _title(words: list[str], texts: list[str]) -> str:
     return name[:1].upper() + name[1:]
 
 
-def extract(items: list[dict], kind: str) -> dict:
-    """Group items ({id, text, ...}) and return named groups with the ids behind each one."""
+def extract(items: list[dict], kind: str, vectors: np.ndarray | None = None, embedder: str = "") -> dict:
+    """Group items ({id, text, ...}) by their vectors and return named groups with the ids behind each one."""
     texts = [i["text"] for i in items]
     if len(items) < 4:
         return {"groups": [], "ungrouped": [i["id"] for i in items], "method": "too few items", "llmError": None}
@@ -139,26 +148,29 @@ def extract(items: list[dict], kind: str) -> dict:
     groups: list[list[int]] = []
     keywords: list[list[str]] = []
     rest: list[int] = []
-    if llm.configured() and len(items) <= int(os.getenv("GEMINI_EMBED_MAX", "300")):
-        try:
-            groups, rest = _embedding_groups(np.array(llm.embed(texts)))
-            keywords = [_keywords([texts[i] for i in g], [t for j, t in enumerate(texts) if j not in set(g)]) for g in groups]
-            method = "Gemini embeddings + agglomerative clustering"
-        except llm.LLMError as exc:
-            error, groups = str(exc), []
+    if vectors is not None:
+        groups, rest = _embedding_groups(vectors)
+        inside = [set(g) for g in groups]
+        keywords = [_keywords([texts[i] for i in g], [t for j, t in enumerate(texts) if j not in own]) for g, own in zip(groups, inside)]
+        method = f"{embedder} embeddings + {'agglomerative clustering' if len(items) <= 400 else 'KMeans'}"
     if not groups:
         groups, keywords, rest = _offline_groups(texts)
 
     out = []
-    for members, words in zip(groups, keywords):
+    used: set[str] = set()
+    for members, words in sorted(zip(groups, keywords), key=lambda g: -len(g[0])):
         if len(members) < 2:
             rest += [m for m in members if not any(m in g for g in groups if len(g) >= 2)]
             continue
         named = _surface(words, [texts[i] for i in members])
         core = set(words)
         ranked = sorted(members, key=lambda i: (-len(core & set(tokens(texts[i]))) / (6 + len(tokens(texts[i]))), len(texts[i])))
+        name = _title(named, [texts[i] for i in members])
+        if name.lower() in used:  # two groups can share a strongest word, so add the next one
+            name = " ".join([name, *[w for w in named[1:] if w.lower().strip("+") not in name.lower()][:1]])
+        used.add(name.lower())
         out.append({
-            "name": _title(named, [texts[i] for i in members]), "summary": "", "keywords": named[:6], "kind": kind,
+            "name": name, "summary": "", "keywords": named[:6], "kind": kind,
             "feedbackIds": [items[i]["id"] for i in members], "exampleIds": [items[i]["id"] for i in ranked[:5]],
         })
     if llm.configured() and out:  # naming is a separate, small request, so it still runs when embedding failed

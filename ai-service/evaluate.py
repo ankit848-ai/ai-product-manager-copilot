@@ -10,7 +10,7 @@ from collections import Counter
 
 from sklearn.metrics import adjusted_rand_score, cohen_kappa_score, v_measure_score
 
-from app import sentiment, text, themes
+from app import sentiment, text, themes, vectors
 
 
 def load(path: str) -> dict[str, str]:
@@ -18,7 +18,7 @@ def load(path: str) -> dict[str, str]:
         return {r["message"]: r["theme"].strip() for r in csv.DictReader(f) if (r.get("theme") or "").strip()}
 
 
-def score(labels: dict[str, str]) -> dict:
+def score(labels: dict[str, str], embeddings: bool = True) -> dict:
     pools: dict[str, list[dict]] = {"pain_point": [], "feature_request": []}
     for n, message in enumerate(labels):
         mood = sentiment.analyse(message)["sentiment"]
@@ -27,7 +27,8 @@ def score(labels: dict[str, str]) -> dict:
     guess: dict[str, str] = {}
     rows = []
     for kind, items in pools.items():
-        for g, group in enumerate(themes.extract(items, kind)["groups"]):
+        found, model = vectors.embed([i["text"] for i in items]) if embeddings and items else (None, "")
+        for g, group in enumerate(themes.extract(items, kind, found, model)["groups"]):
             top, hits = Counter(labels[i] for i in group["feedbackIds"]).most_common(1)[0]
             rows.append((group["name"], top, hits, len(group["feedbackIds"])))
             for i in group["feedbackIds"]:
@@ -44,7 +45,8 @@ if __name__ == "__main__":
     result = score(first)
     for name, label, hits, size in result.pop("groups"):
         print(f"  {name:<32} mostly “{label}”: {hits} of {size}")
-    print(result)
+    print("With embeddings:", result)
+    print("TF-IDF only:    ", {k: v for k, v in score(first, embeddings=False).items() if k != "groups"})
     if len(sys.argv) > 2:
         second = load(sys.argv[2])
         both = [m for m in first if m in second]

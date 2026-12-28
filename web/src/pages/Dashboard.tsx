@@ -19,7 +19,7 @@ export function DashboardPage() {
   const top = d.themes[0], pct = (n: number) => `${Math.round((100 * n) / d.total)}%`;
   return <>
     <header className="lead">{top ? <h1>Customers struggle most with <EvidenceButton g={top}>{top.name.toLowerCase()}</EvidenceButton></h1> : <h1>{plural(d.total, "feedback item")}, no recurring problems yet</h1>}
-      <p>{top && <>{reach(top)}{top.trend.direction === "rising" ? ", and rising. " : ". "}</>}{ws.lastRelease && <Link to={`/ask?q=${encodeURIComponent("What are users complaining about most since the last release?")}`}>See what changed since the last release</Link>}</p></header>
+      <p>{top && <>{reach(top)}{top.trend.direction === "rising" ? ", and rising. " : ". "}</>}{ws.lastRelease && <Link to={`/ask?q=${encodeURIComponent("What are users complaining about most since the last release?")}`}>See what changed since the last release</Link>}{" "}<a href={`http://${location.hostname}:8501`} target="_blank" rel="noreferrer">Open the report view</a></p></header>
     <Sky data={d.sky} />
     <dl className="figures"><div><dt>Feedback items</dt><dd>{d.total.toLocaleString("en-IN")}</dd></div><div><dt>Customers</dt><dd>{d.customers?.toLocaleString("en-IN") ?? "Unknown"}</dd>{!d.customers && <small>The import has no customer IDs</small>}</div><div><dt>Negative</dt><dd>{pct(d.sentiment.negative)}</dd></div><div><dt>Positive</dt><dd>{pct(d.sentiment.positive)}</dd></div>{d.needsReview > 0 && <div><dt>Labels to check</dt><dd><Link to="/feedback?review=1">{d.needsReview}</Link></dd></div>}</dl>
     <div className="split">

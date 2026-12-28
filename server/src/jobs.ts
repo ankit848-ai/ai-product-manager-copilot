@@ -8,7 +8,7 @@ import { lastDate, measure } from "./insights.ts";
 import { rescore } from "./priorities.ts";
 
 type Processed = { rawText: string; cleanText: string; piiMasked: number; language: string; reject: string | null; fingerprint: string; signature: string[]; sentiment: string; sentimentScore: number; needsReview: boolean; category: string };
-type Group = { name: string; summary: string; keywords: string[]; kind: Kind; feedbackIds: string[]; exampleIds: string[] };
+type Group = { name: string; summary: string; keywords: string[]; kind: Kind; feedbackIds: string[]; exampleIds: string[]; severity: { level: string; share: number; note: string } };
 
 const BATCH = 500;
 let busy = false;
@@ -88,7 +88,7 @@ export async function runImport(workspaceId: Types.ObjectId, payload: { importId
     done.forEach((p, i) => {
       const row = part[i], customer = col(row, "customerId") ?? null, line = start + i + 1;
       const reject = (reason: string) => rejections.push({ row: line, reason, text: p.rawText.slice(0, 120) });
-      if (p.reject) return void reject(p.reject);
+      if (p.reject) { if (p.reject === "Duplicate") duplicates++; return void reject(p.reject); }
       // The same words from different customers are separate evidence. Without IDs, only long identical texts count as copies.
       const senders = known.get(p.fingerprint);
       if (senders && (customer ? senders.has(customer) : p.signature.length >= 8)) { duplicates++; return void reject("Duplicate"); }
@@ -117,10 +117,17 @@ export async function runImport(workspaceId: Types.ObjectId, payload: { importId
 
 export async function runAnalysis(workspaceId: Types.ObjectId, say: (s: string) => unknown) {
   const items = await Feedback.find({ workspaceId }).lean();
+  const edited = [...(await Theme.find({ workspaceId, edited: true }, "feedbackIds").lean()), ...(await FeatureRequest.find({ workspaceId, edited: true }, "feedbackIds").lean())];
+  // Embedding is the slow step, so it is sent in parts. Feedback embedded earlier is skipped by the service.
+  for (let n = 0; n < items.length; n += BATCH) {
+    await say(`Reading ${Math.min(n + BATCH, items.length)} of ${items.length} feedback items`);
+    const { ok } = await ai<{ ok: boolean }>("/index", { workspaceId: String(workspaceId), total: items.length, items: items.slice(n, n + BATCH).map((f) => ({ id: String(f._id), ref: f.ref, text: f.rawText, sentiment: f.sentiment })) });
+    if (!ok) break; // the analysis then uses TF-IDF
+  }
   await say(`Grouping ${items.length} feedback items`);
   const result = items.length
-    ? await ai<{ groups: Group[]; ungrouped: string[]; method: string; llmError: string | null }>("/analyse", { items: items.map((f) => ({ id: String(f._id), ref: f.ref, text: f.rawText, sentiment: f.sentiment, category: f.category })) })
-    : { groups: [], ungrouped: [], method: "", llmError: null };
+    ? await ai<{ groups: Group[]; ungrouped: string[]; method: string; llmError: string | null; embeddingModel: string | null; severity: Record<string, Group["severity"]> }>("/analyse", { workspaceId: String(workspaceId), locked: edited.map((o) => ({ id: String(o._id), feedbackIds: o.feedbackIds.map(String) })), items: items.map((f) => ({ id: String(f._id), ref: f.ref, text: f.rawText, sentiment: f.sentiment, category: f.category })) })
+    : { groups: [], ungrouped: [], method: "", llmError: null, embeddingModel: null, severity: {} };
   const byId = new Map(items.map((f) => [String(f._id), f]));
   const until = lastDate(items);
 
@@ -129,11 +136,11 @@ export async function runAnalysis(workspaceId: Types.ObjectId, say: (s: string) 
     const locked = old.filter((o) => o.edited); // groups the PM renamed, merged or split survive a new analysis
     const keepIds = new Set(locked.map((o) => String(o._id)));
     const inLocked = new Set(locked.flatMap((o) => o.feedbackIds.map(String)));
-    for (const o of locked) { await M.updateOne({ _id: o._id }, measure(o.feedbackIds.map((i) => byId.get(String(i))!).filter(Boolean), until)); }
+    for (const o of locked) { await M.updateOne({ _id: o._id }, { ...measure(o.feedbackIds.map((i) => byId.get(String(i))!).filter(Boolean), until), severity: result.severity[String(o._id)] }); }
     for (const g of result.groups.filter((g) => g.kind === kind)) {
       const ids = g.feedbackIds.filter((i) => !inLocked.has(i));
       if (ids.length < 2) continue;
-      const fields = { workspaceId, name: g.name, summary: g.summary, keywords: g.keywords, feedbackIds: ids, exampleIds: g.exampleIds.filter((i) => ids.includes(i)), ...measure(ids.map((i) => byId.get(i)!), until) };
+      const fields = { workspaceId, name: g.name, summary: g.summary, keywords: g.keywords, feedbackIds: ids, exampleIds: g.exampleIds.filter((i) => ids.includes(i)), severity: g.severity, ...measure(ids.map((i) => byId.get(i)!), until) };
       // Reuse the group that shares most feedback, so its PM decisions and documents stay attached.
       const same = old.filter((o) => !keepIds.has(String(o._id))).map((o) => ({ o, n: o.feedbackIds.filter((i) => ids.includes(String(i))).length / Math.max(ids.length, o.feedbackIds.length) })).sort((a, b) => b.n - a.n)[0];
       if (same && same.n >= 0.5) { await M.updateOne({ _id: same.o._id }, fields); keepIds.add(String(same.o._id)); }
@@ -144,8 +151,9 @@ export async function runAnalysis(workspaceId: Types.ObjectId, say: (s: string) 
     await M.deleteMany({ _id: { $in: gone } });
     await Priority.deleteMany({ workspaceId, itemId: { $in: gone } });
   }
+  await Feedback.updateMany({ workspaceId }, result.embeddingModel ? { embedding: { store: "chroma", model: result.embeddingModel } } : { $unset: { embedding: 1 } });
   await say("Ranking opportunities");
-  await Workspace.updateOne({ _id: workspaceId }, { analysis: { at: new Date(), method: result.method, llmError: result.llmError, ungrouped: result.ungrouped.length } });
+  await Workspace.updateOne({ _id: workspaceId }, { analysis: { at: new Date(), method: result.method, embeddingModel: result.embeddingModel, llmError: result.llmError, ungrouped: result.ungrouped.length } });
   await rescore(workspaceId);
 }
 

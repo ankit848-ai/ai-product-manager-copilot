@@ -1,5 +1,6 @@
-/** Reads CSV, JSON and text files, and suggests which column is which. */
+/** Reads CSV, JSON and text files here, and Excel, PDF and Word files through the Python service. It also suggests which column is which. */
 import { parse } from "csv-parse/sync";
+import { ai } from "./ai.ts";
 import { HttpError } from "./http.ts";
 
 export type Row = Record<string, string>;
@@ -23,7 +24,13 @@ export function readFile(name: string, data: Buffer): Row[] {
     return value.map((v) => (v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, flat(x)])) : { text: flat(v) }));
   }
   if (ext === "txt" || ext === "md") return text.split(/\r?\n/).map((l) => ({ text: l.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, "").trim() })).filter((r) => r.text);
-  throw new HttpError(400, "Use a CSV, JSON or TXT file.");
+  throw new HttpError(400, "Use a CSV, JSON, TXT, Excel, PDF or Word file.");
+}
+
+/** Excel, PDF and Word files are read with Pandas, PyPDF and python-docx. */
+export async function readAny(name: string, data: Buffer): Promise<Row[]> {
+  const kind = name.toLowerCase().split(".").pop()!;
+  return ["xlsx", "pdf", "docx"].includes(kind) ? ai<Row[]>("/extract", { kind, data: data.toString("base64") }) : readFile(name, data);
 }
 
 const NAMES: Record<(typeof FIELDS)[number], RegExp> = {

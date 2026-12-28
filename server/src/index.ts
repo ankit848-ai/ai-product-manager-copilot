@@ -12,4 +12,4 @@ for (let n = 1; ; n++) {
   }
 }
 await resume();
-app.listen(config.port, "127.0.0.1", () => console.log(`API ready on http://localhost:${config.port}`));
+app.listen(config.port, process.env.HOST || "127.0.0.1", () => console.log(`API ready on http://localhost:${config.port}`));

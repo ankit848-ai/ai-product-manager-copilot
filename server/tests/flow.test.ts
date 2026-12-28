@@ -1,7 +1,9 @@
 /** Runs the real API, MongoDB and Python service together, from upload to PRD and chat. */
 import assert from "node:assert/strict";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import fs from "node:fs";
 import type { AddressInfo } from "node:net";
+import os from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { MongoMemoryServer } from "mongodb-memory-server";
@@ -9,6 +11,7 @@ import { MongoMemoryServer } from "mongodb-memory-server";
 process.env.GEMINI_API_KEY = "";
 process.env.JWT_SECRET = "test";
 process.env.AI_SERVICE_URL = "http://127.0.0.1:8099";
+process.env.CHROMA_PATH = fs.mkdtempSync(path.join(os.tmpdir(), "prism-"));
 const { default: mongoose } = await import("mongoose");
 const { app } = await import("../src/app.ts");
 const { Feedback, Job } = await import("../src/models.ts");
@@ -58,6 +61,25 @@ test("import cleans, masks and explains every rejected row", async () => {
   for (const secret of ["98765", "meera.k@example.com", "Arjun", "4111"]) assert.ok(!stored.includes(secret), `${secret} was stored`);
 });
 
+test("feedback is embedded, searchable by meaning, and Word files import", async () => {
+  assert.equal((await Feedback.findOne().lean())?.embedding?.store, "chroma");
+  const hits = (await call("GET", `${ws}/search?q=${encodeURIComponent("my edits vanish between devices")}`, pm)).body;
+  assert.match(hits[0].rawText, /sync|lost|disappear/i);
+  assert.equal((await call("GET", `${ws}/search?q=sync`, "")).status, 401);
+  const form = new FormData();
+  form.append("file", new Blob([fs.readFileSync(path.resolve(import.meta.dirname, "../../data/interview_notes.docx"))]), "notes.docx");
+  const seen = (await call("POST", `${ws}/imports/preview`, pm, form)).body;
+  assert.ok(seen.total >= 5 && seen.mapping.text === "text" && !JSON.stringify(seen.sample).includes("Priya:"), JSON.stringify(seen));
+});
+
+test("the report reads PostgreSQL, or says it is unavailable", async () => {
+  const r = await call("GET", `${ws}/report`, pm);
+  if (r.status === 503) return assert.match(r.body.error, /PostgreSQL/);
+  const d = (await call("GET", `${ws}/dashboard`, pm)).body;
+  assert.equal(r.body.total, d.total);
+  assert.ok(r.body.themes.length && r.body.priorities.length && r.body.cube.reduce((n: number, c: any) => n + c.items, 0) === d.total);
+});
+
 test("themes link to evidence and one loud customer is flagged", async () => {
   const { themes, requests } = (await call("GET", `${ws}/groups`, pm)).body;
   assert.ok(themes.length >= 4 && requests.length >= 2);
@@ -92,7 +114,9 @@ test("merge and split keep every feedback item, and survive a new analysis", asy
 });
 
 test("a PRD cites real feedback, flags unsupported claims, versions and exports", async () => {
-  const item = (await call("GET", `${ws}/priorities`, pm)).body.items[0];
+  const items = (await call("GET", `${ws}/priorities`, pm)).body.items, item = items[0], last = items.at(-1);
+  await call("PATCH", `${ws}/priorities/${last.itemId}`, pm, { decision: "Rejected" });
+  assert.equal((await call("POST", `${ws}/documents`, pm, { itemId: last.itemId })).status, 400);
   const { id } = (await call("POST", `${ws}/documents`, pm, { itemId: item.itemId })).body;
   const doc = (await call("GET", `${ws}/documents/${id}`, pm)).body;
   assert.ok(doc.content.requirements.length && doc.content.stories.every((s: any) => s.criteria.length));

@@ -1,0 +1,36 @@
+# docker compose up --build, then open http://localhost:4000 and http://localhost:8501
+services:
+  mongo:
+    image: mongo:8
+    volumes: [mongo:/data/db]
+  postgres:
+    image: postgres:17-alpine
+    environment: { POSTGRES_USER: prism, POSTGRES_DB: prism, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-prism-local}" }
+    volumes: [postgres:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U prism"], interval: 3s, retries: 20 }
+  ai:
+    image: prism-ai
+    build: ./ai-service
+    environment:
+      AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:-local-dev-token}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      POSTGRES_URL: postgresql://prism:${POSTGRES_PASSWORD:-prism-local}@postgres:5432/prism
+    volumes: [chroma:/app/.data/chroma]
+    depends_on: { postgres: { condition: service_healthy } }
+  api:
+    image: prism-api
+    build: .
+    environment:
+      MONGODB_URI: mongodb://mongo:27017/pm_copilot
+      AI_SERVICE_URL: http://ai:8001
+      AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:-local-dev-token}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+    ports: ["127.0.0.1:4000:4000"]
+    depends_on: [mongo, ai]
+  reports:
+    image: prism-ai
+    command: streamlit run reports/app.py --server.address 0.0.0.0
+    environment: { API_URL: "http://api:4000" }
+    ports: ["127.0.0.1:8501:8501"]
+    depends_on: [api]
+volumes: { mongo: {}, postgres: {}, chroma: {} }

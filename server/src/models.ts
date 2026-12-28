@@ -16,7 +16,7 @@ const workspaceSchema = new Schema({
   nextRef: { type: Number, default: 1 },
   framework: { type: String, enum: ["RICE", "Impact vs Effort", "Custom"], default: "RICE" },
   weights: { reach: { type: Number, default: 30 }, impact: { type: Number, default: 40 }, confidence: { type: Number, default: 15 }, effort: { type: Number, default: 15 } },
-  analysis: { at: Date, method: String, llmError: String, ungrouped: { type: Number, default: 0 } },
+  analysis: { at: Date, method: String, embeddingModel: String, llmError: String, ungrouped: { type: Number, default: 0 } },
 }, made);
 workspaceSchema.index({ "members.userId": 1 });
 export const Workspace = model("Workspace", workspaceSchema);
@@ -34,6 +34,7 @@ const feedbackSchema = new Schema({
   rawText: { type: String, required: true }, cleanText: String, // rawText keeps the original wording with personal details masked
   source: String, customerId: { type: String, default: null }, rating: { type: Number, default: null }, date: { type: Date, default: null },
   language: String, category: String, sentiment: String, sentimentScore: Number, needsReview: Boolean, piiMasked: Number, fingerprint: String,
+  embedding: { store: String, model: String }, // the vector itself is in ChromaDB under this item's id
 }, { ...made, collection: "feedback" });
 feedbackSchema.index({ workspaceId: 1, fingerprint: 1 });
 feedbackSchema.index({ workspaceId: 1, date: -1 });
@@ -43,6 +44,7 @@ export const Feedback = model("Feedback", feedbackSchema);
 const groupFields = {
   workspaceId: ws, name: { type: String, required: true }, summary: String, keywords: [String], feedbackIds: [{ type: id }], exampleIds: [{ type: id }],
   mentions: Number, uniqueCustomers: { type: Number, default: null }, topCustomerShare: { type: Number, default: null }, vocalCustomer: { type: Boolean, default: false },
+  severity: { level: String, share: Number, note: String },
   sentiment: { negative: Number, neutral: Number, positive: Number }, trend: { recent: Number, previous: Number, direction: String }, edited: { type: Boolean, default: false },
 };
 export const Theme = model("Theme", new Schema(groupFields, made));

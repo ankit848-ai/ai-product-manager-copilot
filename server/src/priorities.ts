@@ -2,11 +2,12 @@
 import type { Types } from "mongoose";
 import { Analytics, FeatureRequest, Priority, Theme, Workspace, type Kind } from "./models.ts";
 import { linkUsage, type Metric, type Usage } from "./insights.ts";
+import { touch } from "./report.ts";
 
 export type Inputs = { reach: number; impact: number; confidence: number; effort: number };
 export type Weights = Inputs;
 export type Framework = "RICE" | "Impact vs Effort" | "Custom";
-type Group = { name: string; keywords?: string[] | null; mentions?: number | null; uniqueCustomers?: number | null; vocalCustomer?: boolean | null; topCustomerShare?: number | null; sentiment?: { negative?: number | null } | null; trend?: { direction?: string | null } | null };
+type Group = { name: string; keywords?: string[] | null; mentions?: number | null; uniqueCustomers?: number | null; vocalCustomer?: boolean | null; topCustomerShare?: number | null; sentiment?: { negative?: number | null } | null; trend?: { direction?: string | null } | null; severity?: { level?: string | null; note?: string | null } | null };
 
 export const EFFORT_GUESS = 3;
 
@@ -18,6 +19,7 @@ export function estimate(g: Group, kind: Kind, usage: Usage): { inputs: Inputs; 
   const bad = (g.sentiment?.negative ?? 0) / Math.max(1, mentions);
   let impact = kind === "feature_request" ? 1 : bad >= 0.75 ? 2 : bad >= 0.4 ? 1.5 : 1;
   notes.push(kind === "feature_request" ? "Impact starts at 1 for a request." : `Impact starts at ${impact}, as ${Math.round(bad * 100)}% of items are negative.`);
+  if (g.severity?.level === "high") { impact = Math.min(3, impact + 0.5); notes.push(`Impact is raised by 0.5, as this is severe: ${g.severity.note}`); }
   let confidence = g.uniqueCustomers != null ? 80 : 50;
   if (usage?.signal === "agrees") { impact = Math.min(3, impact + 0.5); confidence = Math.min(100, confidence + 20); notes.push(usage.note); }
   if (usage?.signal === "conflict") { impact = Math.max(0.5, impact - 0.5); confidence = Math.min(confidence, 50); notes.push(usage.note); }
@@ -61,4 +63,5 @@ export async function rescore(workspaceId: Types.ObjectId) {
   if (rows.length) await Priority.bulkWrite(rows.map((r) => ({
     updateOne: { filter: { workspaceId: ws._id, itemId: r.g._id }, upsert: true, update: { $set: { kind: r.kind, name: r.g.name, inputs: r.base, framework, score: score(r.final, framework, weights, max), reasoning: r.notes.join(" ") } } },
   })));
+  touch(workspaceId);
 }
