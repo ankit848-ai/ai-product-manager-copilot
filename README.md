@@ -2,11 +2,11 @@
 
 **AI Product Manager Copilot.** Reads customer feedback, finds the problems that matter and drafts the PRD. Every claim links back to the customer who said it, and the Product Manager makes every decision.
 
-![Home page with four steps, the biggest problems and weekly comments](docs/dashboard.png)
+![Home page with six steps, the biggest problems and weekly comments](docs/dashboard.png)
 
-The home page shows four steps: upload feedback, see the problems, choose what to fix, and get the PRD. It marks the one to do next.
+The home page shows six steps: upload feedback, see the problems, choose what to fix, get the PRD, plan the roadmap and share the summary. It marks the one to do next.
 
-This repository covers Milestones 1 to 3 of the project.
+All four milestones are built. See the [final report](docs/Final_Report.pdf), [API reference](docs/API.md), [evaluation](docs/EVALUATION.md) and [demo script](docs/DEMO.md).
 
 ## What it does
 
@@ -15,12 +15,17 @@ This repository covers Milestones 1 to 3 of the project.
 | **1. Collect and clean** | Accounts and workspaces with Admin, PM and Viewer roles. CSV, JSON, text, Excel, PDF and Word import with column matching. Masks emails, phone numbers and introduced names before saving. Removes duplicates and spam. Labels each item as Bug, Feature Request, Complaint, Praise or Question. |
 | **2. Understand** | Groups feedback into themes and feature requests without a fixed topic list. Counts different customers, so one loud customer can't look like wide demand. Shows trends, compares feedback with usage data, and lets the PM merge, split and rename groups. |
 | **3. Decide and write** | RICE, Impact vs Effort or custom weights, with the reasoning shown and every number editable. PRDs with user stories and Given/When/Then criteria, editing, versions, and PDF and Markdown export. A chat that cites its evidence, or says the data can't answer. |
+| **4. Plan and share** | A roadmap in Now, Next and Later that the PM rearranges by dragging, with dates from the effort and team size. A one-page executive summary with sources, as PDF or Markdown. An AI usage page with tokens, times and failed calls. |
 
 Blue names and blue codes like F-12 work the same everywhere: click one to read the feedback behind it.
 
 | Priorities | PRD |
 |---|---|
 | ![Priorities ranked by RICE with the formula shown](docs/priorities.png) | ![PRD with evidence codes beside each claim](docs/prd.png) |
+
+| Roadmap | Executive summary |
+|---|---|
+| ![Roadmap with a timeline and three columns of cards](docs/roadmap.png) | ![Executive summary with key figures and evidence codes](docs/summary.png) |
 
 A separate report view, built with Streamlit and Plotly, reads the PostgreSQL tables. It also has upload and chat.
 
@@ -70,7 +75,7 @@ Set `MONGODB_URI` or `POSTGRES_URL` in `.env`. Otherwise the app runs local ones
 
 ### Connect an MCP client (optional)
 
-`mcp_servers/product_server.py` lets tools such as Claude Desktop search feedback, read metrics and priorities, and save a draft PRD. It signs in as a normal user. Run it with `uv run python mcp_servers/product_server.py` and set `PRISM_EMAIL`, `PRISM_PASSWORD` and `PRISM_WORKSPACE`.
+`mcp_servers/product_server.py` lets tools such as Claude Desktop search feedback, read metrics, priorities and the roadmap, and save a draft PRD. It signs in as a normal user. Run it with `uv run python mcp_servers/product_server.py` and set `PRISM_EMAIL`, `PRISM_PASSWORD` and `PRISM_WORKSPACE`.
 
 ## How it works
 
@@ -99,6 +104,8 @@ Each workflow is a LangGraph graph, built in `orchestration/graph.py`. The agent
 | Import | Clean with Pandas → sentiment agent → feedback analysis agent |
 | Analysis | Embed → theme agent and feature aggregation agent → prioritization agent |
 | PRD | Human review gate → retrieve evidence → PRD agent → check citations |
+| Roadmap | Roadmap agent: approved items first, then score, filled up to what the team can finish |
+| Summary | Gather counted facts → summary agent → check citations and numbers |
 | Chat | Retrieve (keywords and meaning) → count facts → answer agent → check citations |
 
 The Product Manager reviews between analysis and writing. A rejected item can't get a PRD, and every PRD stays a draft until someone approves it.
@@ -114,19 +121,17 @@ ingestion/       CSV, Excel, PDF, Word* and text* loaders
 preprocessing/   cleaning, duplicates, normalization, validation, masking*
 database/        PostgreSQL: models.py, connection.py, crud.py
 rag/             chunking, embeddings, vector_store, retrieval
-agents/          feedback, sentiment, theme, prioritization, prd, feature*, conversation*
-orchestration/   LangGraph: graph.py, state.py, nodes.py
-schemas/         feedback, feature, priority, prd
+agents/          feedback, sentiment, theme, prioritization, prd, roadmap, feature*, conversation*, summary*
+orchestration/   LangGraph: graph.py, state.py, nodes.py, trace.py*
+schemas/         feedback, feature, priority, prd, roadmap*
 mcp_servers/     product_server.py
 prompts/         the text sent to Gemini
 tests/           Python tests
 web/ *           React app, from the SRS
 server/ *        Express API and MongoDB, from the SRS
-evaluation/ *    accuracy checks and sentiment training
-data/, docs/ *   sample files and pictures
+evaluation/ *    accuracy checks, document checks and sentiment training
+data/, docs/ *   sample files, reports and pictures
 ```
-
-`agents/roadmap_agent.py` is in the design too. It belongs to Milestone 4, so it isn't written yet.
 
 ### Technology, by milestone
 
@@ -140,6 +145,7 @@ data/, docs/ *   sample files and pictures
 | **2** | Grouping | scikit-learn |
 | **2** | Report view | Streamlit, Plotly |
 | **3** | Agents and writing | LangGraph, LangChain, Gemini API |
+| **4** | Roadmap, summary and token tracking | React, Express, MongoDB, LangGraph, Gemini API, PDFKit, Plotly |
 | **Extra** | Outside tools, packaging and tests | MCP Python SDK (FastMCP), Docker, Pytest |
 
 The project documents describe two stacks. The SRS and architecture documents use React, Express and MongoDB, and the design guide uses Streamlit, FastAPI and PostgreSQL. Here the first set runs the main app and the second set runs the AI and reports.
@@ -150,6 +156,8 @@ The project documents describe two stacks. The SRS and architecture documents us
 | Embeddings | MiniLM on this computer | Gemini for workspaces of up to 300 items, MiniLM above that to stay inside the free quota |
 | Themes | Clustering on the embeddings (Ward up to 400 items, KMeans above) | Gemini also names each theme |
 | PRDs | Built from customer quotes | Written by Gemini, then every citation is checked |
+| Roadmap | Rules: decision, score, effort and team size | Same |
+| Summary | Counted facts and customer quotes | Written by Gemini from the same facts, then checked |
 | Chat | Counts from the database and matching quotes | Written by Gemini from the same facts |
 
 ### How evidence is checked
@@ -159,6 +167,10 @@ The project documents describe two stacks. The SRS and architecture documents us
 - A claim is flagged **Check the evidence** when it shares no wording with what it cites, or states a number that no cited customer or imported fact contains.
 - Goals and metrics that come from the writer, not customers, are marked **Proposal**.
 
+### Token tracking
+
+Every AI step records its model, time, tokens and any error, but never the customer's text. The **AI usage** page shows the totals by task, model and day. Records are removed after 90 days. Gemini doesn't report tokens for embeddings, so those show as "Not reported".
+
 ## Results so far
 
 | Check | Result | Data |
@@ -167,7 +179,8 @@ The project documents describe two stacks. The SRS and architecture documents us
 | Sentiment against star ratings, text only | 62.2% match (56.7% if you always guess the most common label) | 3,000 Paramount+ reviews. When a rating exists, the app relies on it more than on the text |
 | Theme precision with embeddings | 96.6%, with 92.7% of items placed in a theme | 96 labelled items from the fictional demo data |
 | Theme precision with TF-IDF only | 90.2%, with 95.8% placed | The same 96 items |
-| Import and analysis of 5,000 rows | 73 seconds (target: under 2 minutes) | Two-core cloud machine, offline mode, local embeddings |
+| Import and analysis of 5,000 rows | 83 seconds (target: under 2 minutes) | Two-core cloud machine, offline mode, local embeddings |
+| Gemini PRD requirements and stories that cite real feedback | 100% cited, 95.7% also match their evidence | Six PRDs from the demo data. See [the evaluation](docs/EVALUATION.md) |
 
 The theme score comes from invented demo data, so treat it as a first check. To measure it on real reviews:
 
@@ -180,7 +193,7 @@ The theme score comes from invented demo data, so treat it as a first check. To 
 npm test
 ```
 
-This runs 49 tests: 16 for the Express server, including the full flow from upload to PRD and chat with a real MongoDB, and 33 for the AI service. The PostgreSQL test runs only while `npm run dev` is running.
+This runs 58 tests: 20 for the Express server, including the full flow from upload to summary with a real MongoDB, and 38 for the AI service. The PostgreSQL test runs only while `npm run dev` is running.
 
 ## Sample data
 
@@ -196,6 +209,6 @@ This runs 49 tests: 16 for the Express server, including the full flow from uplo
 - Language is flagged, but labels and themes work best in English.
 - Sentiment from text alone is a weak spot, as the star rating check shows. Retraining on reviews with ratings is the next step.
 - Effort starts at 3 person-weeks for everything until someone enters a real estimate.
+- Roadmap dates assume one item at a time by the whole team. They don't know about holidays or people's skills.
+- Offline PRDs repeat general acceptance criteria. Gemini drafts don't.
 - PDF export covers Western characters only. Use Markdown for Hindi and other scripts.
-
-Roadmaps, executive summaries and the final report belong to Milestone 4 and aren't included.

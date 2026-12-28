@@ -9,6 +9,9 @@ import { ThemesPage } from "./pages/Themes.tsx";
 import { PrioritiesPage } from "./pages/Priorities.tsx";
 import { DocumentPage, DocumentsPage } from "./pages/Documents.tsx";
 import { AskPage } from "./pages/Ask.tsx";
+import { RoadmapPage } from "./pages/Roadmap.tsx";
+import { SummaryPage } from "./pages/Summary.tsx";
+import { UsagePage } from "./pages/Usage.tsx";
 import { SettingsPage } from "./pages/Settings.tsx";
 
 const Brand = () => <p className="brand"><svg viewBox="0 0 32 32" aria-hidden><rect width="32" height="32" rx="7" /><path d="M16 7 26 24H6Z" /></svg>Prism AI</p>;
@@ -59,10 +62,10 @@ function NewWorkspace({ onDone, first }: { onDone: (id: string) => Promise<unkno
 /* One simple line icon per page. */
 const ICONS: Record<string, string> = {
   home: "M4 11 12 4l8 7v9h-5v-6H9v6H4Z", upload: "M12 16V4M7 9l5-5 5 5M4 16v4h16v-4", problems: "M12 4 21 20H3ZM12 10v4M12 17v.5", priorities: "M4 6h16M4 12h11M4 18h6",
-  prd: "M6 3h8l4 4v14H6ZM14 3v4h4M9 12h6M9 16h6", feedback: "M4 5h16v11H9l-5 4Z", ask: "M9 9a3 3 0 1 1 4 3c-1 .5-1 1-1 2M12 17v.5M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z", reports: "M5 20V11M12 20V4M19 20v-6", settings: "M4 7h9M17 7h3M4 17h3M11 17h9M13 5v4M7 15v4",
+  prd: "M6 3h8l4 4v14H6ZM14 3v4h4M9 12h6M9 16h6", feedback: "M4 5h16v11H9l-5 4Z", ask: "M9 9a3 3 0 1 1 4 3c-1 .5-1 1-1 2M12 17v.5M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z", reports: "M5 20V11M12 20V4M19 20v-6", roadmap: "M4 6h9M8 12h9M13 18h7M4 3v18", summary: "M5 4h14v16H5ZM8 8h8M8 12h8M8 16h4", usage: "M4 18a8 8 0 1 1 16 0M12 18l4-6", settings: "M4 7h9M17 7h3M4 17h3M11 17h9M13 5v4M7 15v4",
 };
 const Icon = ({ name }: { name: string }) => <svg className="icon" viewBox="0 0 24 24" aria-hidden><path d={ICONS[name]} /></svg>;
-const NAV = [["/", "Home", "home"], ["/import", "Upload feedback", "upload"], ["/themes", "Problems", "problems"], ["/priorities", "Priorities", "priorities"], ["/documents", "PRDs", "prd"], ["/feedback", "All feedback", "feedback"], ["/ask", "Ask a question", "ask"], ["/settings", "Settings", "settings"]];
+const NAV = [["/", "Home", "home"], ["/import", "Upload feedback", "upload"], ["/themes", "Problems", "problems"], ["/priorities", "Priorities", "priorities"], ["/documents", "PRDs", "prd"], ["/roadmap", "Roadmap", "roadmap"], ["/summary", "Summary", "summary"], ["/feedback", "All feedback", "feedback"], ["/ask", "Ask a question", "ask"], ["/usage", "AI usage", "usage"], ["/settings", "Settings", "settings"]];
 function Inside({ user, rows, id, pick, reloadRows }: { user: User; rows: Row[]; id: string; pick: (id: string) => void; reloadRows: () => Promise<unknown> }) {
   const url = `/workspaces/${id}`, go = useNavigate();
   const [ws, setWs] = useState<Workspace | null>(null), [error, setError] = useState(""), [version, bump] = useState(0), [adding, setAdding] = useState(false);
@@ -90,7 +93,7 @@ function Inside({ user, rows, id, pick, reloadRows }: { user: User; rows: Row[];
       {error && <Problem text={error} />}{!ws && !error && <Loading />}
       {ws && <WorkspaceContext.Provider value={{ ws, url, canEdit: ws.role !== "Viewer", reload, version }}><EvidenceProvider><Routes>
         <Route path="/" element={<DashboardPage />} /><Route path="/import" element={<ImportPage />} /><Route path="/feedback" element={<FeedbackPage />} /><Route path="/themes" element={<ThemesPage />} /><Route path="/priorities" element={<PrioritiesPage />} />
-        <Route path="/documents" element={<DocumentsPage />} /><Route path="/documents/:id" element={<DocumentPage />} /><Route path="/ask" element={<AskPage />} /><Route path="/settings" element={<SettingsPage />} /><Route path="*" element={<Navigate to="/" replace />} />
+        <Route path="/documents" element={<DocumentsPage />} /><Route path="/documents/:id" element={<DocumentPage />} /><Route path="/roadmap" element={<RoadmapPage />} /><Route path="/summary" element={<SummaryPage />} /><Route path="/usage" element={<UsagePage />} /><Route path="/ask" element={<AskPage />} /><Route path="/settings" element={<SettingsPage />} /><Route path="*" element={<Navigate to="/" replace />} />
       </Routes></EvidenceProvider></WorkspaceContext.Provider>}</main>
     {adding && <Dialog title="Create workspace" onClose={() => setAdding(false)}><NewWorkspace onDone={async (x) => { await reloadRows(); setAdding(false); pick(x); go("/"); }} /></Dialog>}
   </div>;

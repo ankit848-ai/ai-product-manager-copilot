@@ -10,6 +10,8 @@ from langchain_core.output_parsers import JsonOutputParser
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_google_genai import ChatGoogleGenerativeAI, GoogleGenerativeAIEmbeddings
 
+from orchestration import trace
+
 BUSY = re.compile(r"\b(429|50[0234]|RESOURCE_EXHAUSTED|UNAVAILABLE)\b|timed? ?out|Timeout|Connect", re.I)
 
 
@@ -50,7 +52,10 @@ def json_reply(prompt: str) -> object:
     plan = [(model(), 25, 1), (backup, 60, 3)] if backup else [(model(), 60, 3)]
     for n, (name, timeout, retries) in enumerate(plan):
         try:
-            reply = (template | _chat(name, timeout, retries)).invoke({"prompt": prompt})
+            with trace.record("model", model=name) as event:
+                reply = (template | _chat(name, timeout, retries)).invoke({"prompt": prompt})
+                used = getattr(reply, "usage_metadata", None) or {}
+                event.update(inputTokens=used.get("input_tokens", 0), outputTokens=used.get("output_tokens", 0))
         except Exception as exc:
             if n + 1 < len(plan) and BUSY.search(f"{type(exc).__name__} {exc}"):
                 continue

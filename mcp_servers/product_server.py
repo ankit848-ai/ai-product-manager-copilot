@@ -60,6 +60,13 @@ def get_priorities() -> list[dict]:
 
 
 @server.tool()
+def get_roadmap() -> dict:
+    """The roadmap in order, with the period, dates and reason for each item, and anything that needs attention."""
+    r = api("GET", "/roadmap")
+    return {"warnings": r["warnings"], "items": [{"name": i["name"], "phase": i["phase"], "start": i["start"][:10], "end": i["end"][:10], "effort": i["effort"], "decision": i["decision"], "reason": i["reason"]} for i in r["items"]]}
+
+
+@server.tool()
 def save_prd(item_id: str, instructions: str = "") -> dict:
     """Write and save a draft PRD for one item from get_priorities. A person must approve it in the app."""
     doc = api("GET", f"/documents/{api('POST', '/documents', json={'itemId': item_id, 'instructions': instructions})['id']}")

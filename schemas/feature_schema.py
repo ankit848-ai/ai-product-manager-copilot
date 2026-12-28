@@ -21,4 +21,5 @@ class Snapshot(BaseModel):
     themes: list[dict] = []
     priorities: list[dict] = []
     prds: list[dict] = []
+    roadmap: list[dict] = []
     metrics: list[dict] = []

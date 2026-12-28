@@ -1,9 +1,11 @@
-"""The four LangGraph workflows.
+"""The LangGraph workflows. Every step is timed.
 
 Import:    clean -> sentiment -> type of feedback
 Analysis:  embed -> themes + feature requests (in parallel) -> severity -> human review in the app
 PRD:       human review gate -> gather evidence -> write -> check citations, or write offline
 Chat:      find feedback -> count facts -> write the answer -> check citations
+Roadmap:   order by decision, score and effort -> the PM moves items in the app
+Summary:   write -> check citations and numbers, or write offline
 """
 
 from __future__ import annotations
@@ -13,13 +15,14 @@ from langgraph.graph import END, START, StateGraph
 from agents import llm
 
 from . import nodes
-from .state import AnalysisState, ChatState, ImportState, PrdState
+from .state import AnalysisState, ChatState, ImportState, PrdState, RoadmapState, SummaryState
+from .trace import traced
 
 
 def _graph(state, *steps):
     g = StateGraph(state)
     for step in steps:
-        g.add_node(step.__name__, step)
+        g.add_node(step.__name__, traced(step))
     g.add_edge(START, steps[0].__name__)
     return g
 
@@ -60,7 +63,24 @@ def _chat():
     return g.compile()
 
 
-import_graph, analysis_graph, prd_graph, chat_graph = _import(), _analysis(), _prd(), _chat()
+def _roadmap():
+    g = _graph(RoadmapState, nodes.plan_roadmap)
+    g.add_edge("plan_roadmap", END)
+    return g.compile()
+
+
+def _summary():
+    g = StateGraph(SummaryState)
+    for step in (nodes.draft_summary, nodes.check_summary, nodes.offline_summary):
+        g.add_node(step.__name__, traced(step))
+    g.add_conditional_edges(START, lambda _s: "draft_summary" if llm.configured() else "offline_summary", ["draft_summary", "offline_summary"])
+    g.add_conditional_edges("draft_summary", lambda s: "check_summary" if s.get("raw") else "offline_summary", ["check_summary", "offline_summary"])
+    g.add_edge("check_summary", END)
+    g.add_edge("offline_summary", END)
+    return g.compile()
+
+
+import_graph, analysis_graph, prd_graph, chat_graph, roadmap_graph, summary_graph = _import(), _analysis(), _prd(), _chat(), _roadmap(), _summary()
 FIELDS = ["rawText", "cleanText", "piiMasked", "language", "reject", "fingerprint", "signature", "sentiment", "sentimentScore", "needsReview", "category"]
 
 
@@ -86,3 +106,11 @@ def write_prd(opportunity: dict, evidence: list[dict], analytics: list[dict], in
 
 def answer(question: str, items: list[dict], theme_rows: list[dict], priorities: list[dict], window: str, workspace: str = "") -> dict:
     return chat_graph.invoke({"question": question, "items": items, "themes": theme_rows, "priorities": priorities, "window": window, "workspace": workspace})["result"]
+
+
+def plan_roadmap(items: list[dict], team: float = 2) -> list[dict]:
+    return roadmap_graph.invoke({"items": items, "team": team})["result"]
+
+
+def write_summary(facts: dict, evidence: list[dict]) -> dict:
+    return summary_graph.invoke({"facts": facts, "evidence": evidence})["result"]

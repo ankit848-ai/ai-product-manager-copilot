@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "react-router-dom";
-import { plural, post, reach, type Dashboard, type DocRow, type Group, type Priority } from "../api.ts";
+import { plural, post, reach, type Dashboard, type DocRow, type Group, type Priority, type Roadmap, type SummaryDoc } from "../api.ts";
 import { Bars, Legend, Weekly } from "../charts.tsx";
 import { Empty, EvidenceButton, Head, Loading, Problem, useAction, useLoad, useWs } from "../ui.tsx";
 
@@ -9,15 +9,17 @@ export function Trend({ g }: { g: Group }) {
 }
 export const Notes = ({ g }: { g: Group }) => <>{g.vocalCustomer && <p className="note warn">One customer sent {Math.round((g.topCustomerShare ?? 0) * 100)}% of this.</p>}{g.usage && g.usage.signal !== "neutral" && <p className={`note ${g.usage.signal === "conflict" ? "warn" : ""}`}>{g.usage.note}</p>}</>;
 
-/** The four steps of the job, with the next one to do marked. */
+/** The six steps of the job, with the next one to do marked. */
 function Steps({ d }: { d: Dashboard | null }) {
-  const { url } = useWs(), p = useLoad<{ items: Priority[] }>(d ? `${url}/priorities` : null).data, docs = useLoad<DocRow[]>(d ? `${url}/documents` : null).data;
+  const { url } = useWs(), p = useLoad<{ items: Priority[] }>(d ? `${url}/priorities` : null).data, docs = useLoad<DocRow[]>(d ? `${url}/documents` : null).data, plan = useLoad<Roadmap>(d ? `${url}/roadmap` : null).data, sum = useLoad<SummaryDoc | null>(d ? `${url}/summary` : null).data;
   const decided = p?.items.filter((i) => i.decision !== "Undecided").length ?? 0, found = d ? d.themes.length : 0;
   const steps: [string, string, string, boolean][] = [
     ["/import", "Upload feedback", d ? `${d.total.toLocaleString("en-IN")} comments` : "CSV, Excel, PDF or Word", !!d],
     ["/themes", "See the problems", found ? "Problems found" : "The app groups them for you", !!found],
     ["/priorities", "Choose what to fix", decided ? `${decided} decided` : "Approve or reject", decided > 0],
-    ["/documents", "Get the PRD", docs?.length ? plural(docs.length, "PRD") : "Written with proof", !!docs?.length]];
+    ["/documents", "Get the PRD", docs?.length ? plural(docs.length, "PRD") : "Written with proof", !!docs?.length],
+    ["/roadmap", "Plan the roadmap", plan?.items.length ? `${plural(plan.items.length, "item")} planned` : "Now, next and later", !!plan?.items.length],
+    ["/summary", "Share the summary", sum ? "Ready to download" : "One page as a PDF", !!sum]];
   const next = steps.findIndex((s) => !s[3]);
   return <ol className="steps">{steps.map(([to, name, note, done], n) => <li key={to} className={done ? "done" : n === next ? "next" : ""}><Link to={to}><span className="num">{done ? "✓" : n + 1}</span><b>{name}</b><small>{n === next ? `Do this next. ${note}` : note}</small></Link></li>)}</ol>;
 }
@@ -27,7 +29,7 @@ export function DashboardPage() {
   const { data: d, error } = useLoad<Dashboard>(`${url}/dashboard`);
   if (error && !d) return <Problem text={error} />;
   if (!d) return <Loading />;
-  if (!d.total) return <><Head title={ws.name}>Follow these four steps, from customer feedback to a finished PRD.</Head><Steps d={null} /><Start canEdit={canEdit} /></>;
+  if (!d.total) return <><Head title={ws.name}>Follow these six steps, from customer feedback to a finished plan.</Head><Steps d={null} /><Start canEdit={canEdit} /></>;
   const top = d.themes[0], pct = (n: number) => `${Math.round((100 * n) / d.total)}%`;
   return <><Head title={ws.name}>{top ? <>The biggest problem is <EvidenceButton g={top}>{top.name}</EvidenceButton>, with {reach(top)}.</> : "No repeated problems were found yet."}</Head>
     <Steps d={d} />

@@ -41,7 +41,7 @@ class Gemini:
                 self.rfile.read(int(self.headers.get("content-length", 0)))
                 fake.calls.append(self.path)
                 status, reply = fake.answer(self.path)
-                body = {"candidates": [{"content": {"role": "model", "parts": [{"text": reply}]}, "finishReason": "STOP"}]} if status == 200 else {"error": {"code": status, "message": reply, "status": "UNAVAILABLE" if status == 503 else "INVALID_ARGUMENT"}}
+                body = {"candidates": [{"content": {"role": "model", "parts": [{"text": reply}]}, "finishReason": "STOP"}], "usageMetadata": {"promptTokenCount": 11, "candidatesTokenCount": 7, "totalTokenCount": 18}} if status == 200 else {"error": {"code": status, "message": reply, "status": "UNAVAILABLE" if status == 503 else "INVALID_ARGUMENT"}}
                 data = json.dumps(body).encode()
                 self.send_response(status)
                 self.send_header("content-type", "application/json")
@@ -277,3 +277,57 @@ def test_the_end_of_a_long_comment_still_counts():
     asked, without, with_end = embeddings.embed_with(embeddings.LOCAL, ["charged twice for my subscription", filler, filler + "I was charged twice for my subscription. " * 12])
     near = lambda v: sum(x * y for x, y in zip(asked, v))
     assert near(with_end) > near(without) + 0.15
+
+
+def candidate(n, score, effort=3, decision="Undecided", **extra):
+    return {"itemId": f"{n:024x}", "name": f"Item {n}", "score": score, "effort": effort, "decision": decision, "mentions": 9, "customers": 7, **extra}
+
+
+def test_roadmap_follows_decisions_then_score_and_fits_the_team():
+    items = [candidate(1, 50), candidate(2, 90, decision="Rejected"), candidate(3, 10, decision="Approved"), candidate(4, 80, effort=8, trend="rising"), candidate(5, 5, effort=30), candidate(6, 1)]
+    plan = graph.plan_roadmap(items, team=2)
+    assert [int(p["itemId"], 16) for p in plan] == [3, 4, 1, 5, 6]
+    assert [p["phase"] for p in plan] == ["Now", "Next", "Next", "Later", "Later"]
+    assert plan[0]["reason"].startswith("Ranked ") and "rising" in plan[1]["reason"] and "week" not in plan[0]["reason"]
+    assert graph.plan_roadmap([], 2) == []
+
+
+FACTS = {"total": 200, "customers": 150, "sentiment": {"negative": 120, "neutral": 30, "positive": 50}, "themes": [{"name": "Dark mode", "mentions": 3, "customers": 2, "trend": "rising"}], "requests": [],
+         "priorities": [{"name": "Dark mode", "score": 12.5, "decision": "Approved"}], "roadmap": [{"name": "Dark mode", "phase": "Now", "start": "2026-12-28", "end": "2027-01-08", "effortSet": False}], "warnings": []}
+QUOTES = [{**e, "group": "Dark mode"} for e in EVIDENCE]
+
+
+def test_offline_summary_uses_only_counted_facts():
+    c = graph.write_summary(FACTS, QUOTES)["content"]
+    assert "200 comments from 150 customers" in c["overview"][0]["text"] and "60% are negative" in c["overview"][0]["text"] and c["overview"][0]["status"] == "computed"
+    assert c["problems"][0]["citations"] == ["id1", "id2", "id3"] and "Go ahead" in c["recommendations"][0]["text"] and "Now: Dark mode" in c["roadmap"][0]["text"] and "placeholder" in c["risks"][0]["text"]
+
+
+def test_summary_flags_invented_numbers_and_records_tokens(gemini):
+    reply = {"overview": [{"text": "60% of 200 comments are negative."}, {"text": "Revenue fell by 35%."}], "problems": [{"text": "Customers want dark mode at night", "citations": ["F-2", "F-77"]}],
+             "requests": [], "recommendations": [{"text": "Approve the dark mode work."}, {"text": "Hire 9 people."}], "roadmap": [], "risks": []}
+    gemini.answer = lambda _p: (200, json.dumps(reply))
+    r = client.post("/summary", json={"facts": FACTS, "evidence": QUOTES})
+    c = r.json()["content"]
+    assert [x["status"] for x in c["overview"]] == ["computed", "unsupported"] and c["problems"][0]["citations"] == ["id2"]
+    assert [x["status"] for x in c["recommendations"]] == ["assumption", "unsupported"]
+    events = json.loads(r.headers["x-trace"])
+    call = next(e for e in events if e["kind"] == "model")
+    assert call["step"] == "draft_summary" and call["inputTokens"] == 11 and call["outputTokens"] == 7 and call["ok"] and [e["step"] for e in events if e["kind"] == "step"] == ["draft_summary", "check_summary"]
+
+
+def test_failed_model_calls_are_recorded(gemini):
+    gemini.answer = lambda path: (200, "[]") if "lite" in path else (503, "busy")
+    r = client.post("/summary", json={"facts": FACTS, "evidence": QUOTES})
+    calls = [e for e in json.loads(r.headers["x-trace"]) if e["kind"] == "model"]
+    assert [e["ok"] for e in calls] == [False, True] and "busy" in calls[0]["error"] and r.json()["mode"] == "offline" and "required sections" in r.json()["llmError"]
+
+
+def test_document_scores_catch_vague_and_uncited_drafts():
+    from evaluation.documents import score_prds
+    seen = {"id1": "Sync loses my checklist changes"}
+    def prd(text, cites, then):
+        return {"requirements": [{"text": text, "citations": cites, "status": "supported" if cites else "unsupported"}], "stories": [{"citations": cites, "status": "supported" if cites else "unsupported", "criteria": [{"given": "a list", "when": "it syncs", "then": then}]}]}
+    good, bad = score_prds([prd("Sync keeps checklist changes", ["id1"], "all 3 edits are on both devices")], seen), score_prds([prd("Make the app good", [], "it works easily")] * 2, seen)
+    assert good["specific"] == good["cited"] == good["criteria_without_vague_words"] == good["criteria_not_repeated"] == 1
+    assert bad["specific"] == bad["cited"] == bad["criteria_without_vague_words"] == bad["criteria_not_repeated"] == 0

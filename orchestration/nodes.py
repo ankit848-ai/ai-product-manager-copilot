@@ -5,11 +5,11 @@ from __future__ import annotations
 import json
 import logging
 
-from agents import conversation_agent, feature_agent, feedback_agent, llm, prd_agent, prioritization_agent, sentiment_agent, theme_agent
+from agents import conversation_agent, feature_agent, feedback_agent, llm, prd_agent, prioritization_agent, roadmap_agent, sentiment_agent, summary_agent, theme_agent
 from preprocessing import cleaning
 from rag import retrieval, vector_store
 
-from .state import AnalysisState, ChatState, ImportState, PrdState
+from .state import AnalysisState, ChatState, ImportState, PrdState, RoadmapState, SummaryState
 
 log = logging.getLogger(__name__)
 
@@ -123,3 +123,24 @@ def write_answer(state: ChatState) -> dict:
 
 def check_answer(state: ChatState) -> dict:
     return conversation_agent.check(state)
+
+
+# ---------- Roadmap ----------
+def plan_roadmap(state: RoadmapState) -> dict:
+    return {"result": roadmap_agent.propose(state["items"], state["team"])}
+
+
+# ---------- Executive summary ----------
+def draft_summary(state: SummaryState) -> dict:
+    try:
+        return {"raw": summary_agent.write(state["facts"], state["evidence"])}
+    except llm.LLMError as exc:
+        return {"error": str(exc)}
+
+
+def check_summary(state: SummaryState) -> dict:
+    return {"result": {"content": summary_agent.checked(state["raw"], state["facts"], state["evidence"]), "mode": "gemini", "llmError": None}}
+
+
+def offline_summary(state: SummaryState) -> dict:
+    return {"result": {"content": summary_agent.offline(state["facts"], state["evidence"]), "mode": "offline", "llmError": state.get("error")}}

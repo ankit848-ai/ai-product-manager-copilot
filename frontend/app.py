@@ -10,7 +10,7 @@ import json
 import pandas as pd
 import streamlit as st
 from components import ApiError, call
-from dashboard import overview, priorities, themes
+from dashboard import overview, priorities, roadmap, themes
 
 st.set_page_config(page_title="Prism AI reports", page_icon="🔷", layout="wide")
 
@@ -76,17 +76,17 @@ def main() -> None:
     if not spaces:
         return st.info("You have no workspace yet. Create one in the main app.")
     st.title(ws["name"])
-    tabs = st.tabs(["Overview", "Themes", "Priorities", "Upload", "Ask"])
+    tabs = st.tabs(["Overview", "Themes", "Priorities", "Roadmap", "Upload", "Ask"])
     try:
         r = call("GET", f"/workspaces/{ws['id']}/report")
-        for tab, view in zip(tabs, (overview, themes, priorities)):
+        for tab, view in zip(tabs, (overview, themes, priorities, roadmap)):
             with tab:
                 view(r)
         st.sidebar.caption(f"PostgreSQL copy from {pd.Timestamp(r['syncedAt']).tz_convert('Asia/Kolkata'):%d %b %Y, %H:%M} IST")
     except ApiError as exc:
         with tabs[0]:
             st.error(str(exc))
-    for tab, view in zip(tabs[3:], (upload, ask)):
+    for tab, view in zip(tabs[4:], (upload, ask)):
         with tab:
             try:
                 view(ws)

@@ -1,6 +1,6 @@
 /** Import and analysis run here, outside the request. Jobs live in MongoDB, so a restart picks them up again. */
 import type { Types } from "mongoose";
-import { Doc, FeatureRequest, Feedback, Import, Job, Priority, Theme, Workspace, type Kind } from "./models.ts";
+import { Doc, FeatureRequest, Feedback, Import, Job, Priority, RoadmapItem, Theme, Workspace, type Kind } from "./models.ts";
 import { ai } from "./ai.ts";
 import { HttpError } from "./http.ts";
 import { toDate, toRating, type Mapping, type Row } from "./parse.ts";
@@ -83,7 +83,7 @@ export async function runImport(workspaceId: Types.ObjectId, payload: { importId
 
   for (let start = 0; start < rows.length; start += BATCH) {
     const part = rows.slice(start, start + BATCH);
-    const done = await ai<Processed[]>("/process", { items: part.map((r) => ({ text: (col(r, "text") ?? "").slice(0, 20_000), rating: toRating(col(r, "rating")), customerId: col(r, "customerId"), type: col(r, "type") })) });
+    const done = await ai<Processed[]>("/process", { workspaceId: String(workspaceId), items: part.map((r) => ({ text: (col(r, "text") ?? "").slice(0, 20_000), rating: toRating(col(r, "rating")), customerId: col(r, "customerId"), type: col(r, "type") })) });
     const keep: Record<string, unknown>[] = [];
     done.forEach((p, i) => {
       const row = part[i], customer = col(row, "customerId") ?? null, line = start + i + 1;
@@ -146,10 +146,11 @@ export async function runAnalysis(workspaceId: Types.ObjectId, say: (s: string) 
       if (same && same.n >= 0.5) { await M.updateOne({ _id: same.o._id }, fields); keepIds.add(String(same.o._id)); }
       else keepIds.add(String((await M.create(fields))._id));
     }
-    const documented = new Set((await Doc.find({ workspaceId }, "featureId").lean()).map((d) => String(d.featureId)));
+    const documented = new Set((await Doc.find({ workspaceId, type: { $ne: "Summary" } }, "featureId").lean()).map((d) => String(d.featureId)));
     const gone = old.filter((o) => !keepIds.has(String(o._id)) && !documented.has(String(o._id))).map((o) => o._id);
     await M.deleteMany({ _id: { $in: gone } });
     await Priority.deleteMany({ workspaceId, itemId: { $in: gone } });
+    await RoadmapItem.deleteMany({ workspaceId, featureId: { $in: gone } });
   }
   await Feedback.updateMany({ workspaceId }, result.embeddingModel ? { embedding: { store: "chroma", model: result.embeddingModel } } : { $unset: { embedding: 1 } });
   await say("Ranking opportunities");

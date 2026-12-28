@@ -15,6 +15,31 @@ WANT = re.compile(
     r"it would be (?:great|nice|good|helpful|useful) (?:to have |to |if )?|let (?:us|me|users) )(.{6,110}?)(?:[.!?;]|,? (?:so|because|instead|since)\b|$)", re.I)
 
 
+# Offline acceptance criteria by kind of problem: (words to look for, when, then). Limits are left for the PM to set, never invented.
+CHECKS = [
+    (r"charg|bill|refund|invoice|payment|paid|subscri|cancel", [("the next billing date passes", "the account shows one correct charge, or none after a cancellation"), ("they cancel in the app", "a confirmation with the end date is shown and no later charge is made")]),
+    (r"log ?in|sign ?in|sign ?up|password|account|verif", [("they enter the right details", "they reach their home screen without signing in again"), ("they ask to reset the password", "the reset message arrives and the new password works at the first try")]),
+    (r"crash|clos(?:e|es|ing) (?:by )?itself|freez|frozen|hang|black screen", [("they use that screen for the test period the team sets", "the app stays open and no crash is logged"), ("they open the app again after a failure", "it returns to the same place with nothing lost")]),
+    (r"slow|load|buffer|lag|takes? (?:forever|ages|too long|\w+ (?:seconds|minutes))|wait", [("they open that screen", "it is ready within the time limit the team sets, on a normal connection"), ("the connection drops while it loads", "a message with a retry button appears instead of an endless wait")]),
+    (r"sync|lost|disappear|missing|delet|sav(?:e|ed|ing)", [("they change the item on one device and open it on another", "both devices show the same content"), ("the change can't be saved", "the app keeps it, says so, and sends it when the connection is back")]),
+    (r"notif|alert|remind|ping", [("the event they chose happens", "one notification arrives within the time limit the team sets"), ("they turn that notification off", "it no longer arrives on any device")]),
+    (r"search|find|filter|browse", [("they search for the exact name of an existing item", "that item is the first result"), ("nothing matches", "the page says so and suggests what to try")]),
+    (r"\bads?\b|advert|commercial", [("they play something on their plan", "the number and length of ads match what the plan describes"), ("an ad ends", "playback continues from the same point")]),
+    (r"play|stream|video|audio|sound|subtitle|picture", [("they press play", "picture and sound start together and continue without stopping"), ("they leave and come back", "it resumes from the same point")]),
+    (r"support|help|reply|respon|customer service", [("they send a request", "they get a case number and a reply within the time limit the team sets"), ("they ask for an update", "the current status of the same case is shown")]),
+    (r"confus|hard to|difficult|menu|button|layout|navigat", [("a new user is asked to do this task without help", "they finish it in the number of steps the team sets"), ("they pick the wrong option", "they can go back without losing their work")]),
+]
+GENERAL = [("they repeat the same steps", "the task completes and the reported problem does not appear"), ("the same steps fail for any reason", "the message says what went wrong and what to do next")]
+
+
+def _checks(text: str, used: set) -> list[dict]:
+    """Two criteria that fit the problem and aren't already used in this PRD."""
+    fits = [pair for pair in next((pairs for words, pairs in CHECKS if re.search(rf"\b(?:{words})", text, re.I)), []) if pair not in used]
+    fits += [pair for pair in GENERAL if pair not in used and len(fits) < 2][: 2 - len(fits)]
+    used.update(fits)
+    return [{"given": f"a customer in the situation described: “{shorten(text, 80)}”", "when": when, "then": then} for when, then in fits or GENERAL[:1]]
+
+
 def _wish(text: str) -> str | None:
     m = WANT.search(text)
     return shorten(m.group(1), 100) if m else None
@@ -25,7 +50,7 @@ def offline(opportunity: dict, evidence: list[dict]) -> dict:
     ids = [e["id"] for e in evidence]
     top = evidence[: max(3, min(4, len(evidence)))]
     who = f"{opportunity['uniqueCustomers']} different customers" if opportunity.get("uniqueCustomers") is not None else "an unknown number of customers (the import had no customer IDs)"
-    requirements, stories = [], []
+    requirements, stories, used = [], [], set()
     for n, e in enumerate(top, 1):
         wish = _wish(e["text"]) if request else None
         body = f"Deliver what the customer asked for: “{wish}”" if wish else f"Resolve this reported problem: “{shorten(e['text'])}”"
@@ -33,11 +58,8 @@ def offline(opportunity: dict, evidence: list[dict]) -> dict:
         stories.append({
             "id": f"US{n}", "title": shorten(wish or e["text"], 60).capitalize() if wish else shorten(e["text"], 60),
             "story": f"As a customer affected by “{name.lower()}”, I want " + (f"this to be possible: “{wish}”" if wish else f"the problem in {e['ref']} fixed") + ", so that I can finish what I was doing.",
-            "criteria": [
-                {"given": f"a customer in the situation described in {e['ref']} (“{shorten(e['text'], 80)}”)", "when": "they repeat the same steps" if not wish else "they look for what they asked for",
-                 "then": "the task completes and the reported problem does not appear" if not wish else "it works without a workaround"},
-                {"given": "the same steps fail for any reason", "when": "the customer is told", "then": "the message says what went wrong and what to do next"},
-            ],
+            "criteria": [{"given": f"a customer who asked for “{wish}”", "when": "they open the place where they would use it", "then": f"they can do exactly this: “{wish}”"},
+                         {"given": "a customer who doesn't need it", "when": f"“{shorten(wish, 60)}” is released", "then": "their current way of working is unchanged"}] if wish else _checks(e["text"], used),
             "citations": [e["id"]], "status": "supported",
         })
     return {

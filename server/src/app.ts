@@ -7,14 +7,17 @@ import { z } from "zod";
 import { root } from "./config.ts";
 import { ai } from "./ai.ts";
 import { HttpError, hash, matches, member, needs, objectId, onError, sign, signedIn } from "./http.ts";
-import { Analytics, ChatMessage, Doc, FeatureRequest, Feedback, Import, Job, Priority, Theme, User, Workspace, type Kind } from "./models.ts";
+import { Analytics, ChatMessage, Doc, FeatureRequest, Feedback, Import, Job, Priority, RoadmapItem, Theme, User, Workspace, type Kind } from "./models.ts";
 import { FIELDS, readFile, suggest, type Mapping, type Row } from "./parse.ts";
 import { enqueue, enqueueImport } from "./jobs.ts";
 import { dashboard, groups, lastDate, linkUsage, measure, type Metric } from "./insights.ts";
 import { formula, rescore, type Framework, type Inputs } from "./priorities.ts";
 import { report, touch } from "./report.ts";
 import { timeWindow } from "./window.ts";
-import { toMarkdown, toPdf, type Prd } from "./export.ts";
+import { summaryMarkdown, summaryPdf, toMarkdown, toPdf, type Prd, type Summary } from "./export.ts";
+import { arrange, PHASES, propose, roadmap, settings } from "./roadmap.ts";
+import { checkClaims, PARTS, writeSummary } from "./summary.ts";
+import { usage } from "./usage.ts";
 
 export const app = express();
 app.disable("x-powered-by");
@@ -232,6 +235,12 @@ w.post("/groups/merge", pm, async (req, res) => {
   await first.doc.save();
   const gone = rest.map((r) => r.doc._id);
   await Doc.updateMany({ workspaceId: req.ws._id, featureId: { $in: gone } }, { featureId: first.doc._id });
+  if (await RoadmapItem.exists({ workspaceId: req.ws._id, featureId: first.doc._id })) await RoadmapItem.deleteMany({ workspaceId: req.ws._id, featureId: { $in: gone } });
+  else { // the merged group takes the earliest place one of its parts had
+    const [keep, ...drop] = await RoadmapItem.find({ workspaceId: req.ws._id, featureId: { $in: gone } }).sort({ order: 1 });
+    await RoadmapItem.deleteMany({ _id: { $in: drop.map((d) => d._id) } });
+    if (keep) { keep.featureId = first.doc._id; await keep.save(); }
+  }
   await first.model.deleteMany({ _id: { $in: gone }, workspaceId: req.ws._id });
   await rescore(req.ws._id);
   res.json({ id: first.doc.id });
@@ -275,9 +284,10 @@ w.patch("/priorities/:itemId", pm, async (req, res) => {
   const changes: string[] = [];
   for (const [k, v] of Object.entries(b.inputs ?? {}) as [keyof Inputs, number | null | undefined][]) if (v !== undefined) {
     const before = row.overrides?.[k] ?? row.inputs?.[k];
-    if (v === before) continue;
+    const mine = typeof row.overrides?.[k] === "number";
+    if (v === before && mine) continue;
     row.set(`overrides.${k}`, v ?? undefined);
-    changes.push(v === null ? `${k} back to the estimate` : `${k} from ${before} to ${v}`);
+    changes.push(v === null ? `${k} back to the estimate` : v === before ? `${k} confirmed at ${v}` : `${k} from ${before} to ${v}`);
   }
   if (b.decision && b.decision !== row.decision) { changes.push(`decision to ${b.decision}`); row.decision = b.decision; }
   if (changes.length) row.history.push({ userId: new mongoose.Types.ObjectId(req.user.id), userName: req.user.name, at: new Date(), change: `Changed ${changes.join(", ")}`, reason: b.reason });
@@ -318,12 +328,12 @@ async function draft(req: Request, groupId: unknown, instructions: string) {
   });
   return { ...out, citations: await checkPrd(req, out.content), kind, featureId: g._id };
 }
-const findDoc = async (req: Request) => { const d = await Doc.findOne({ _id: objectId(req.params.id), workspaceId: req.ws._id }); if (!d) throw new HttpError(404, "Document not found."); return d; };
+const findDoc = async (req: Request) => { const d = await Doc.findOne({ _id: objectId(req.params.id), workspaceId: req.ws._id, type: { $ne: "Summary" } }); if (!d) throw new HttpError(404, "Document not found."); return d; };
 async function sources(req: Request, ids: unknown[]) {
   const rows = await Feedback.find({ workspaceId: req.ws._id, _id: { $in: ids } }, "ref rawText source date").lean();
   return new Map(rows.map((f) => [String(f._id), { ref: f.ref, text: f.rawText, source: f.source, date: f.date }]));
 }
-w.get("/documents", async (req, res) => void res.json(await Doc.find({ workspaceId: req.ws._id }, "title status version mode kind updatedAt featureId").sort({ updatedAt: -1 }).lean()));
+w.get("/documents", async (req, res) => void res.json(await Doc.find({ workspaceId: req.ws._id, type: { $ne: "Summary" } }, "title status version mode kind updatedAt featureId").sort({ updatedAt: -1 }).lean()));
 w.post("/documents", pm, async (req, res) => {
   const b = z.object({ itemId: z.string(), instructions: z.string().max(1000).default("") }).parse(req.body);
   const d = await draft(req, b.itemId, b.instructions);
@@ -337,7 +347,7 @@ w.get("/documents/:id", async (req, res) => {
   const refs = await sources(req, [...new Set(all.flatMap((c) => every(c).flatMap((x) => x.citations)))]);
   res.json({ ...d.toObject(), refs: Object.fromEntries([...refs].map(([k, v]) => [k, v.ref])) });
 });
-async function saveVersion(d: Awaited<ReturnType<typeof findDoc>>, content: Prd, citations: string[], by: string, note: string, extra: object = {}) {
+async function saveVersion(d: Awaited<ReturnType<typeof findDoc>>, content: Prd | Summary, citations: string[], by: string, note: string, extra: object = {}) {
   const version = d.version + 1;
   d.set({ content, citations, title: content.title, version, status: "Draft", ...extra });
   d.markModified("content");
@@ -371,6 +381,56 @@ w.get("/documents/:id/export", async (req, res) => {
   res.set("Content-Disposition", `attachment; filename="${file}.${pdf ? "pdf" : "md"}"`);
   if (pdf) res.type("application/pdf").send(await toPdf(prd, meta, src)); else res.type("text/markdown").send(toMarkdown(prd, meta, src));
 });
+
+/* ---------- Roadmap ---------- */
+w.get("/roadmap", async (req, res) => void res.json(await roadmap(req.ws._id)));
+w.post("/roadmap/propose", pm, async (req, res) => { await propose(req.ws._id); res.status(201).json(await roadmap(req.ws._id)); });
+w.put("/roadmap", pm, async (req, res) => {
+  const b = z.object({ items: z.array(z.object({ itemId: z.string().regex(/^[a-f\d]{24}$/i), phase: z.enum(PHASES) })).max(100) }).parse(req.body);
+  await arrange(req.ws._id, b.items);
+  res.json(await roadmap(req.ws._id));
+});
+w.patch("/roadmap/settings", pm, async (req, res) => {
+  await settings(req.ws._id, z.object({ teamSize: z.number().min(0.5, "The team needs at least half a person.").max(100).optional(), startDate: z.iso.date("Use a date.").optional() }).parse(req.body));
+  res.json(await roadmap(req.ws._id));
+});
+
+/* ---------- Executive summary ---------- */
+const findSummary = (req: Request) => Doc.findOne({ workspaceId: req.ws._id, type: "Summary" });
+const anySummary = async (req: Request) => { const d = await findSummary(req); if (!d) throw new HttpError(404, "There is no summary yet."); return d; };
+const line = z.object({ text: z.string().trim().min(1, "A line is empty. Fill it in or remove it.").max(2000), citations: claim.shape.citations, status: z.enum(["supported", "weak", "assumption", "unsupported", "computed"]) }), part = z.array(line).max(20);
+w.get("/summary", async (req, res) => {
+  const d = await findSummary(req);
+  if (!d) return void res.json(null);
+  const at = d.versions.at(-1)?.at, refs = await sources(req, d.citations);
+  const after = { workspaceId: req.ws._id, updatedAt: { $gt: d.generatedAt ?? new Date(0) } }, newer = (await RoadmapItem.exists(after)) || (await Priority.exists(after)) || (req.ws.analysis?.at && d.generatedAt && req.ws.analysis.at > d.generatedAt);
+  res.json({ _id: d.id, title: d.title, status: d.status, version: d.version, mode: d.mode, llmError: d.llmError, content: d.content, updatedAt: at, stale: !!newer, refs: Object.fromEntries([...refs].map(([k, v]) => [k, v.ref])), versions: d.versions.map(({ version, at, by, note }) => ({ version, at, by, note })) });
+});
+w.post("/summary", pm, async (req, res) => {
+  const n = await writeSummary(req.ws), citations = await checkClaims(req.ws._id, n.content), note = n.mode === "gemini" ? "Written by Gemini" : "Written offline", generatedAt = new Date(), old = await findSummary(req);
+  if (old) return void res.json(await saveVersion(old, n.content, citations, req.user.name, note, { mode: n.mode, llmError: n.llmError, generatedAt }));
+  await Doc.create({ workspaceId: req.ws._id, type: "Summary", title: n.content.title, content: n.content, citations, mode: n.mode, llmError: n.llmError, generatedAt, versions: [{ version: 1, at: generatedAt, by: req.user.name, note, title: n.content.title, content: n.content }] });
+  res.status(201).json({ version: 1 });
+});
+w.put("/summary", pm, async (req, res) => {
+  const b = z.object({ version: z.number(), content: z.object({ overview: part, problems: part, requests: part, recommendations: part, roadmap: part, risks: part }) }).parse(req.body), d = await anySummary(req);
+  if (b.version !== d.version) throw new HttpError(409, "Someone saved a newer version. Reload before editing.");
+  const old = d.content as Summary, before = new Map(PARTS.flatMap((p) => old[p].map((c) => [c.text, c.status] as const)));
+  const content = { ...old, ...b.content };
+  // A line someone rewrote is their own statement now, so it no longer counts as taken from the data.
+  for (const c of Object.values(b.content).flat()) if (c.status === "computed" && before.get(c.text) !== "computed") c.status = "assumption";
+  res.json(await saveVersion(d, content, await checkClaims(req.ws._id, content), req.user.name, "Edited"));
+});
+w.patch("/summary", pm, async (req, res) => { const d = await anySummary(req); d.status = z.object({ status: z.enum(["Draft", "Approved"]) }).parse(req.body).status; await d.save(); res.json({ ok: true }); });
+w.get("/summary/export", async (req, res) => {
+  const d = await anySummary(req), src = await sources(req, d.citations), pdf = req.query.format === "pdf", s = d.content as Summary;
+  const meta = `Version ${d.version}, ${d.status.toLowerCase()}. ${(d.versions.at(-1)?.at ?? new Date()).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}.`;
+  res.set("Content-Disposition", `attachment; filename="${`${req.ws.name.replace(/[^\w -]+/g, "").trim() || "Workspace"} executive summary`.slice(0, 70)}.${pdf ? "pdf" : "md"}"`);
+  if (pdf) res.type("application/pdf").send(await summaryPdf(s, meta, src)); else res.type("text/markdown").send(summaryMarkdown(s, meta, src));
+});
+
+/* ---------- AI usage ---------- */
+w.get("/usage", async (req, res) => void res.json(await usage(req.ws._id, z.object({ days: z.coerce.number().int().min(1).max(90).default(30) }).parse(req.query).days)));
 
 /* ---------- Chat ---------- */
 w.get("/chat", async (req, res) => void res.json((await ChatMessage.find({ workspaceId: req.ws._id, userId: req.user.id }).sort({ createdAt: -1 }).limit(40).lean()).reverse()));

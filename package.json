@@ -1,6 +1,6 @@
 {
   "name": "ai-product-manager-copilot",
-  "version": "0.4.0",
+  "version": "1.0.0",
   "private": true,
   "engines": {
     "node": ">=22"
@@ -13,6 +13,7 @@
     "ai": "uv run uvicorn backend.main:app --port 8001",
     "test": "npm test --prefix server && uv run pytest -q",
     "evaluate": "uv run python -m evaluation.evaluate data/tasklane_theme_labels.csv",
+    "evaluate:documents": "uv run python -m evaluation.documents",
     "reports": "uv run python -m streamlit run frontend/app.py",
     "mcp": "uv run python mcp_servers/product_server.py",
     "reports:keep": "npm run -s reports || node -e \"console.log('The report view stopped. The main app still works.');setInterval(()=>{},1e9)\""

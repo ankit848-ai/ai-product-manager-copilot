@@ -16,6 +16,7 @@ import numpy as np
 from langchain_core.embeddings import Embeddings
 
 from agents import llm
+from orchestration import trace
 from preprocessing.normalization import normalise
 
 from .chunking import chunks
@@ -81,7 +82,9 @@ def choices(n: int) -> list[str]:
 def embed_with(name: str, texts: list[str]) -> list[list[float]]:
     """One vector per text. A long text is embedded in chunks, and its vector is their average."""
     parts = [chunks(t) if name == LOCAL else [t] for t in texts]
-    vectors = np.array(model_for(name).embed_documents([c for p in parts for c in p]), np.float32)
+    with trace.record("embedding", model=name) as event:
+        event["items"] = len(texts)
+        vectors = np.array(model_for(name).embed_documents([c for p in parts for c in p]), np.float32)
     out, at = [], 0
     for p in parts:
         mean = np.average(vectors[at : at + len(p)], axis=0, weights=[len(c) + 1 for c in p])

@@ -76,6 +76,18 @@ class Prd(Base):
     version: Mapped[int]
 
 
+class RoadmapItem(Base):
+    __tablename__ = "roadmap_items"
+    item_id: Mapped[str] = mapped_column(String(24), primary_key=True)
+    workspace_id: Mapped[str] = _owner()
+    name: Mapped[str]
+    phase: Mapped[str]
+    position: Mapped[int]
+    start: Mapped[date] = mapped_column(Date)
+    end: Mapped[date] = mapped_column(Date)
+    decision: Mapped[str]
+
+
 class Metric(Base):
     __tablename__ = "metrics"
     id: Mapped[int] = mapped_column(primary_key=True)

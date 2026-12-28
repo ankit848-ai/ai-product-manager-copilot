@@ -1,0 +1,21 @@
+import { useState } from "react";
+import { plural, type AiUsage } from "../api.ts";
+import { Bars } from "../charts.tsx";
+import { Empty, Head, Loading, Problem, useLoad, useWs } from "../ui.tsx";
+
+const n = (v: number) => v.toLocaleString("en-IN"), time = (ms: number) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
+const when = (d: string) => new Date(d).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+export function UsagePage() {
+  const { url } = useWs(), [days, setDays] = useState(30), { data: u, error } = useLoad<AiUsage>(`${url}/usage?days=${days}`);
+  return <><Head title="AI usage" actions={<label>Period<select value={days} onChange={(e) => setDays(Number(e.target.value))}><option value={1}>Last 24 hours</option><option value={7}>Last 7 days</option><option value={30}>Last 30 days</option><option value={90}>Last 90 days</option></select></label>}>How many tokens the AI used, how long each step took and what failed. No customer text is kept here.</Head>
+    <Problem text={error} />{!u && !error && <Loading />}
+    {u && !u.steps.length && <Empty title="Nothing recorded yet"><p>Upload feedback, write a PRD or ask a question. Each AI step then appears here.</p></Empty>}
+    {u && u.steps.length > 0 && <>
+      <dl className="figures"><div><dt>Tokens used</dt><dd>{n(u.total.inputTokens + u.total.outputTokens)}</dd></div><div><dt>Calls to Gemini</dt><dd>{n(u.total.calls)}</dd></div><div><dt>Average answer time</dt><dd>{u.total.calls ? time(u.total.ms) : "None yet"}</dd></div><div><dt>Failed calls</dt><dd className={u.total.failed ? "bad" : ""}>{n(u.total.failed)}</dd></div></dl>
+      {!u.total.calls && <p className="note">Gemini wasn't used in this period, so no tokens were spent. The steps below ran on your own computer.</p>}
+      {u.total.calls > 0 && <div className="split even"><section className="panel"><header><h2>Tokens by task</h2></header><Bars rows={u.tasks.map((t) => ({ name: t.name, count: t.inputTokens + t.outputTokens }))} /></section><section className="panel"><header><h2>Tokens per day</h2></header><Bars rows={u.daily.slice(-10).map((d) => ({ name: new Date(d.day).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }), count: d.tokens }))} /></section></div>}
+      <section className="panel gapped"><header><h2>Models</h2></header><div className="scroll"><table><thead><tr><th>Model</th><th>Used for</th><th className="num">Calls</th><th className="num">Failed</th><th className="num">Input tokens</th><th className="num">Output tokens</th><th className="num">Average time</th></tr></thead><tbody>{u.models.map((m) => <tr key={m.name + m.kind}><td>{m.name}</td><td>{m.kind === "model" ? "Writing" : "Comparing comments"}</td><td className="num">{n(m.calls)}</td><td className="num">{n(m.failed)}</td><td className="num">{m.inputTokens ? n(m.inputTokens) : "Not reported"}</td><td className="num">{m.outputTokens ? n(m.outputTokens) : m.kind === "model" ? 0 : "None"}</td><td className="num">{time(m.ms)}</td></tr>)}</tbody></table></div></section>
+      <details className="more"><summary>Time for each step</summary><div className="scroll panel"><table><thead><tr><th>Task</th><th>Step</th><th className="num">Runs</th><th className="num">Failed</th><th className="num">Average time</th></tr></thead><tbody>{u.steps.map((s) => <tr key={s.task + s.step}><td>{s.task}</td><td>{s.step.replaceAll("_", " ")}</td><td className="num">{n(s.calls)}</td><td className="num">{n(s.failed)}</td><td className="num">{time(s.ms)}</td></tr>)}</tbody></table></div></details>
+      {u.recent.length > 0 && <details className="more"><summary>Latest {plural(u.recent.length, "Gemini call")}</summary><div className="scroll panel"><table><thead><tr><th>Time</th><th>Task</th><th>Model</th><th>Result</th><th className="num">Tokens</th><th className="num">Time</th></tr></thead><tbody>{u.recent.map((r, i) => <tr key={i}><td>{when(r.at)}</td><td>{r.task}</td><td>{r.model}</td><td>{r.ok ? "Worked" : `Failed: ${r.error}`}</td><td className="num">{n(r.inputTokens + r.outputTokens)}</td><td className="num">{time(r.ms)}</td></tr>)}</tbody></table></div></details>}
+    </>}</>;
+}

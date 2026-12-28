@@ -14,7 +14,7 @@ process.env.AI_SERVICE_URL = "http://127.0.0.1:8099";
 process.env.CHROMA_PATH = fs.mkdtempSync(path.join(os.tmpdir(), "prism-"));
 const { default: mongoose } = await import("mongoose");
 const { app } = await import("../src/app.ts");
-const { Feedback, Job } = await import("../src/models.ts");
+const { AiEvent, Feedback, Job } = await import("../src/models.ts");
 
 let mongo: MongoMemoryServer, python: ChildProcess, base = "", server: ReturnType<typeof app.listen>;
 const call = async (method: string, url: string, token = "", body?: unknown) => {
@@ -77,7 +77,7 @@ test("the report reads PostgreSQL, or says it is unavailable", async () => {
   if (r.status === 503) return assert.match(r.body.error, /PostgreSQL/);
   const d = (await call("GET", `${ws}/dashboard`, pm)).body;
   assert.equal(r.body.total, d.total);
-  assert.ok(r.body.themes.length && r.body.priorities.length && r.body.cube.reduce((n: number, c: any) => n + c.items, 0) === d.total);
+  assert.ok(Array.isArray(r.body.roadmap)); assert.ok(r.body.themes.length && r.body.priorities.length && r.body.cube.reduce((n: number, c: any) => n + c.items, 0) === d.total);
 });
 
 test("themes link to evidence and one loud customer is flagged", async () => {
@@ -133,6 +133,55 @@ test("a PRD cites real feedback, flags unsupported claims, versions and exports"
   assert.equal((await call("GET", `${ws}/documents/${id}/export?format=pdf`, pm)).body.subarray(0, 4).toString(), "%PDF");
 });
 
+test("the roadmap is proposed, moved, dated and kept inside the workspace", async () => {
+  const items = (await call("GET", `${ws}/priorities`, pm)).body.items, open = items.filter((i: any) => i.decision !== "Rejected"), no = items.find((i: any) => i.decision === "Rejected");
+  await call("PATCH", `${ws}/priorities/${open.at(-1).itemId}`, pm, { decision: "Approved" });
+  await call("PATCH", `${ws}/roadmap/settings`, pm, { teamSize: 3, startDate: "2027-01-04" });
+  const plan = (await call("POST", `${ws}/roadmap/propose`, pm)).body;
+  assert.equal(plan.items[0].itemId, open.at(-1).itemId, "approved items come first");
+  assert.equal(plan.items[0].start.slice(0, 10), "2027-01-04"); assert.equal(plan.items[0].end.slice(0, 10), "2027-01-10");
+  assert.equal(plan.items[1].start.slice(0, 10), "2027-01-11");
+  assert.ok(plan.items.every((i: any) => i.itemId !== no.itemId && i.reason) && plan.warnings.some((x: string) => /placeholder/.test(x)));
+  assert.ok(!plan.warnings.some((x: string) => /holds/.test(x)), "the proposal fits its own periods");
+  await call("PATCH", `${ws}/priorities/${plan.items[0].itemId}`, pm, { inputs: { effort: plan.items[0].effort }, reason: "Set on the roadmap" });
+  assert.equal((await call("GET", `${ws}/roadmap`, pm)).body.items[0].effortSet, true, "a guess can be confirmed");
+  const order = plan.items.map((i: any) => ({ itemId: i.itemId, phase: i.phase })), last = order.pop();
+  const moved = (await call("PUT", `${ws}/roadmap`, pm, { items: [{ ...last, phase: "Now" }, ...order] })).body;
+  assert.equal(moved.items[0].itemId, last.itemId); assert.equal(moved.items[0].start.slice(0, 10), "2027-01-04");
+  if (last.phase !== "Now") assert.match(moved.items[0].reason, /You moved this from/);
+  const less = (await call("PUT", `${ws}/roadmap`, pm, { items: order })).body;
+  assert.ok(less.missing.some((m: any) => m.itemId === last.itemId) && less.items.length === order.length);
+  assert.equal((await call("PUT", `${ws}/roadmap`, pm, { items: [{ itemId: no.itemId, phase: "Now" }] })).status, 400);
+  assert.equal((await call("PUT", `${ws}/roadmap`, pm, { items: [order[0], order[0]] })).status, 400);
+  assert.equal((await call("PUT", `${ws}/roadmap`, other, { items: [] })).status, 403, "viewers can't move items");
+  assert.equal((await call("GET", `${ws}/roadmap`, other)).status, 200);
+  const third = (await call("POST", "/auth/register", "", { name: "Cy", email: "cy@example.com", password: "correct horse" })).body.token;
+  for (const path of ["roadmap", "summary", "usage", "summary/export"]) assert.equal((await call("GET", `${ws}/${path}`, third)).status, 404, path);
+});
+
+test("the executive summary cites real feedback, keeps versions and exports", async () => {
+  assert.equal((await call("GET", `${ws}/summary`, pm)).body, null);
+  assert.equal((await call("GET", `${ws}/summary/export`, pm)).status, 404);
+  assert.equal((await call("POST", `${ws}/summary`, other)).status, 403);
+  assert.equal((await call("POST", `${ws}/summary`, pm)).status, 201);
+  const s = (await call("GET", `${ws}/summary`, pm)).body, d = (await call("GET", `${ws}/dashboard`, pm)).body;
+  assert.equal(s.content.figures.total, d.total); assert.match(s.content.overview[0].text, new RegExp(`${d.total} comments`));
+  assert.ok(s.content.problems.length >= 3 && s.content.problems.every((c: any) => c.citations.length && c.citations.every((i: string) => s.refs[i])));
+  assert.ok(s.content.roadmap.length && s.content.plan.length && s.content.recommendations.length && s.content.risks.length);
+  assert.equal(s.stale, false);
+  await call("PATCH", `${ws}/roadmap/settings`, pm, { teamSize: 4 });
+  assert.equal((await call("GET", `${ws}/summary`, pm)).body.stale, true, "a changed plan is noticed");
+  const { figures: _f, plan: _p, title: _t, ...content } = structuredClone(s.content);
+  content.overview[0].text = "Everyone is happy."; content.problems[0].citations = ["b".repeat(24)];
+  assert.equal((await call("PUT", `${ws}/summary`, pm, { version: 1, content })).body.version, 2);
+  assert.equal((await call("PUT", `${ws}/summary`, pm, { version: 1, content })).status, 409);
+  const edited = (await call("GET", `${ws}/summary`, pm)).body;
+  assert.equal(edited.content.overview[0].status, "assumption"); assert.equal(edited.content.problems[0].status, "unsupported"); assert.ok(edited.content.figures.total);
+  assert.equal((await call("GET", `${ws}/summary/export?format=pdf`, other)).body.subarray(0, 4).toString(), "%PDF");
+  assert.match((await call("GET", `${ws}/summary/export?format=md`, pm)).body.toString(), /Everyone is happy[\s\S]*Roadmap dates/);
+  assert.ok((await call("GET", `${ws}/documents`, pm)).body.every((x: any) => !/executive summary/.test(x.title)), "the summary is not listed as a PRD");
+});
+
 test("chat answers with citations, respects dates and admits missing data", async () => {
   const ask = async (question: string) => (await call("POST", `${ws}/chat`, pm, { question })).body.answer;
   const top = await ask("What are users complaining about most since the last release?");
@@ -140,4 +189,13 @@ test("chat answers with citations, respects dates and admits missing data", asyn
   assert.ok(top.enough && Object.keys(top.refs).length);
   assert.match((await ask("How many people mention calendar?")).segments[0].text, /\d+ of \d+/);
   assert.equal((await ask("What do customers say about cryptocurrency wallets?")).enough, false);
+});
+
+test("AI usage is recorded by task without storing any text", async () => {
+  await new Promise((r) => setTimeout(r, 300));
+  const u = (await call("GET", `${ws}/usage?days=7`, pm)).body, tasks = new Set(u.steps.map((s: any) => s.task));
+  for (const t of ["Cleaning", "Embedding", "Finding problems", "Writing PRDs", "Answering questions", "Planning the roadmap", "Executive summary"]) assert.ok(tasks.has(t) || (t === "Embedding" && u.models.length), t);
+  assert.equal(u.total.calls, 0); assert.ok(u.models.some((m: any) => m.kind === "embedding" && m.calls > 0));
+  assert.ok(!JSON.stringify(await AiEvent.find().lean()).toLowerCase().includes("checklist"));
+  assert.equal((await call("GET", `${ws}/usage?days=500`, pm)).status, 400);
 });

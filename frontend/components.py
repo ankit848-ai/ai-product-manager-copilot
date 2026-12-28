@@ -10,6 +10,7 @@ import streamlit as st
 API = os.getenv("API_URL", "http://127.0.0.1:4000").rstrip("/") + "/api"
 MOOD = {"negative": "#dc4a46", "neutral": "#a5acb8", "positive": "#2f9e62"}
 BLUE = "#1d5fd1"
+PHASE = {"Now": "#174ea6", "Next": "#5b8def", "Later": "#9dbcf5"}
 
 
 class ApiError(RuntimeError):

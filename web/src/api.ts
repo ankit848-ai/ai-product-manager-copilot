@@ -25,6 +25,13 @@ export type ImportRow = { _id: string; fileName: string; status: string; rowsTot
 export type Job = { _id: string; type: "import" | "analysis"; status: string; progress: string; error?: string };
 export type Answer = { enough: boolean; segments: Claim[]; mode: string; llmError?: string | null; refs?: Record<string, string>; window?: string };
 export type Chat = { _id: string; question: string; answer: Answer; createdAt: string };
+export type Phase = "Now" | "Next" | "Later";
+export type RoadmapItem = { itemId: string; name: string; kind: Kind; score: number; decision: Priority["decision"]; effort: number; effortSet: boolean; phase: Phase; reason: string; moved: boolean; weeks: number; start: string; end: string; prd: { id: string; status: string } | null };
+export type Roadmap = { teamSize: number; startDate: string; items: RoadmapItem[]; load: Record<Phase, number>; warnings: string[]; missing: { itemId: string; name: string; score: number; decision: Priority["decision"] }[] };
+export type SummaryContent = Record<"overview" | "problems" | "requests" | "recommendations" | "roadmap" | "risks", Claim[]> & { title: string; figures: { total: number; customers: number | null } & Record<Sentiment, number>; plan: { name: string; phase: Phase; start: string; end: string; decision: string }[] };
+export type SummaryDoc = Pick<Doc, "status" | "version" | "mode" | "llmError" | "refs" | "versions" | "updatedAt"> & { content: SummaryContent; stale: boolean };
+type Sums = { calls: number; failed: number; inputTokens: number; outputTokens: number; ms: number };
+export type AiUsage = { total: Sums; tasks: (Sums & { name: string })[]; models: (Sums & { name: string; kind: string })[]; daily: { day: string; tokens: number }[]; steps: (Sums & { task: string; step: string })[]; recent: { at: string; task: string; model: string; ok: boolean; error?: string; ms: number; inputTokens: number; outputTokens: number }[] };
 export type Health = { database: boolean; ai: boolean; llm: boolean; reports: boolean; model: string | null };
 
 const KEY = "pm-copilot-token";

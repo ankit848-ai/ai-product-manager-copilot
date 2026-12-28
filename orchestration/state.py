@@ -33,6 +33,20 @@ class PrdState(TypedDict, total=False):
     error: str | None
 
 
+class RoadmapState(TypedDict, total=False):
+    items: list[dict]
+    team: float
+    result: list[dict]
+
+
+class SummaryState(TypedDict, total=False):
+    facts: dict
+    evidence: list[dict]
+    raw: dict
+    result: dict
+    error: str | None
+
+
 class ChatState(TypedDict, total=False):
     question: str
     items: list[dict]

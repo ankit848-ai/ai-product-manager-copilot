@@ -1,11 +1,11 @@
-"""Report pages: overview, themes and priorities, with Plotly charts."""
+"""Report pages: overview, themes, priorities and roadmap, with Plotly charts."""
 
 from __future__ import annotations
 
 import pandas as pd
 import plotly.express as px
 import streamlit as st
-from components import BLUE, MOOD, tidy
+from components import BLUE, MOOD, PHASE, tidy
 
 
 def overview(r: dict) -> None:
@@ -68,3 +68,14 @@ def priorities(r: dict) -> None:
     if r["prds"]:
         st.subheader("PRDs")
         st.dataframe(pd.DataFrame(r["prds"])[["title", "status", "version"]].rename(columns=str.capitalize), hide_index=True, width="stretch")
+
+
+def roadmap(r: dict) -> None:
+    df = pd.DataFrame(r["roadmap"])
+    if df.empty:
+        st.info("There is no roadmap yet. Make one on the Roadmap page of the main app.")
+        return
+    df["finish"] = pd.to_datetime(df["end"]) + pd.Timedelta(days=1)  # the last day is part of the work
+    fig = px.timeline(df, x_start="start", x_end="finish", y="name", color="phase", color_discrete_map=PHASE, category_orders={"name": df["name"].tolist(), "phase": list(PHASE)}, hover_data={"finish": False, "start": True, "end": True, "decision": True}, labels={"name": "", "phase": "Period"})
+    st.plotly_chart(tidy(fig, 90 + 38 * len(df)), width="stretch")
+    st.dataframe(df[["name", "phase", "start", "end", "decision"]].rename(columns={"name": "Item", "phase": "Period", "start": "Start", "end": "End", "decision": "Decision"}), hide_index=True, width="stretch")

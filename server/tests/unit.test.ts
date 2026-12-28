@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { suggest, toDate, toRating } from "../src/parse.ts";
 import { estimate, score } from "../src/priorities.ts";
 import { linkUsage, measure } from "../src/insights.ts";
+import { schedule } from "../src/roadmap.ts";
 import { timeWindow } from "../src/window.ts";
 
 const even = { reach: 25, impact: 25, confidence: 25, effort: 25 };
@@ -46,4 +47,9 @@ test("time ranges in questions", () => {
   assert.equal(timeWindow("what happened in November?", null, now).to?.toISOString().slice(0, 10), "2026-12-01");
   assert.equal(timeWindow("complaints since 2026-12-01", null, now).from?.toISOString().slice(0, 10), "2026-12-01");
   assert.equal(timeWindow("what do people love?", null, now).from, null);
+});
+test("roadmap dates follow the order, the effort and the team size", () => {
+  const { rows, load } = schedule([{ phase: "Next" as const, effort: 4, n: "b" }, { phase: "Now" as const, effort: 2, n: "a" }, { phase: "Later" as const, effort: 0.25, n: "c" }], new Date("2027-01-04"), 2);
+  assert.deepEqual(rows.map((r) => [r.n, r.start.toISOString().slice(0, 10), r.end.toISOString().slice(0, 10)]), [["a", "2027-01-04", "2027-01-10"], ["b", "2027-01-11", "2027-01-24"], ["c", "2027-01-25", "2027-01-25"]]);
+  assert.deepEqual(load, { Now: 1, Next: 2, Later: 0.1 });
 });
