@@ -1,37 +1,12 @@
-/** Reads CSV, JSON and text files here, and Excel, PDF and Word files through the Python service. It also suggests which column is which. */
-import { parse } from "csv-parse/sync";
+/** Sends uploaded files to the Python loaders, and suggests which column is which. */
 import { ai } from "./ai.ts";
-import { HttpError } from "./http.ts";
 
 export type Row = Record<string, string>;
 export const FIELDS = ["text", "source", "date", "rating", "customerId", "type"] as const;
 export type Mapping = Partial<Record<(typeof FIELDS)[number], string>>;
 
-const flat = (v: unknown) => (v === null || v === undefined ? "" : typeof v === "object" ? JSON.stringify(v) : String(v));
-
-export function readFile(name: string, data: Buffer): Row[] {
-  const text = data.toString("utf8").replace(/^\uFEFF/, "");
-  const ext = name.toLowerCase().split(".").pop();
-  if (ext === "csv") {
-    try { return parse(text, { columns: (h: string[]) => h.map((c, i) => c.trim() || `column ${i + 1}`), skip_empty_lines: true, relax_column_count: true, relax_quotes: true }) as Row[]; }
-    catch (err) { throw new HttpError(400, `The CSV could not be read: ${(err as Error).message}`); }
-  }
-  if (ext === "json") {
-    let value: unknown;
-    try { value = JSON.parse(text); } catch { throw new HttpError(400, "The file is not valid JSON."); }
-    if (value && !Array.isArray(value) && typeof value === "object") value = Object.values(value).find(Array.isArray);
-    if (!Array.isArray(value)) throw new HttpError(400, "The JSON needs a list of feedback items.");
-    return value.map((v) => (v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, flat(x)])) : { text: flat(v) }));
-  }
-  if (ext === "txt" || ext === "md") return text.split(/\r?\n/).map((l) => ({ text: l.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, "").trim() })).filter((r) => r.text);
-  throw new HttpError(400, "Use a CSV, JSON, TXT, Excel, PDF or Word file.");
-}
-
-/** Excel, PDF and Word files are read with Pandas, PyPDF and python-docx. */
-export async function readAny(name: string, data: Buffer): Promise<Row[]> {
-  const kind = name.toLowerCase().split(".").pop()!;
-  return ["xlsx", "pdf", "docx"].includes(kind) ? ai<Row[]>("/extract", { kind, data: data.toString("base64") }) : readFile(name, data);
-}
+/** CSV and Excel are read with Pandas, PDF with PyPDF and Word with python-docx. */
+export const readFile = (name: string, data: Buffer) => ai<Row[]>("/extract", { kind: name.toLowerCase().split(".").pop() ?? "", data: data.toString("base64") });
 
 const NAMES: Record<(typeof FIELDS)[number], RegExp> = {
   text: /^(text|feedback(_?text)?|message|comments?|reviews?(_?(text|body))?|summary|description|body|content|issue|details?)$/i,

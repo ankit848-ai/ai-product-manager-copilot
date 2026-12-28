@@ -1,6 +1,6 @@
 """Writes a fictional interview transcript as Word, PDF and Excel files, to try document import. Everything in it is invented.
 
-uv run --project ai-service python data/make_notes.py
+uv run python data/make_notes.py
 """
 
 from pathlib import Path

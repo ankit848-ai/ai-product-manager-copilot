@@ -8,7 +8,7 @@ import { root } from "./config.ts";
 import { ai } from "./ai.ts";
 import { HttpError, hash, matches, member, needs, objectId, onError, sign, signedIn } from "./http.ts";
 import { Analytics, ChatMessage, Doc, FeatureRequest, Feedback, Import, Job, Priority, Theme, User, Workspace, type Kind } from "./models.ts";
-import { FIELDS, readAny, readFile, suggest, type Mapping } from "./parse.ts";
+import { FIELDS, readFile, suggest, type Mapping, type Row } from "./parse.ts";
 import { enqueue, enqueueImport } from "./jobs.ts";
 import { dashboard, groups, lastDate, linkUsage, measure, type Metric } from "./insights.ts";
 import { formula, rescore, type Framework, type Inputs } from "./priorities.ts";
@@ -110,7 +110,7 @@ w.delete("/members/:id", admin, async (req, res) => {
 async function rowsOf(req: Request) {
   if (!req.file) throw new HttpError(400, "Choose a file first.");
   const name = Buffer.from(req.file.originalname, "latin1").toString("utf8").slice(0, 200);
-  const rows = await readAny(name, req.file.buffer);
+  const rows = await readFile(name, req.file.buffer);
   if (!rows.length) throw new HttpError(400, "The file has no rows.");
   if (rows.length > MAX_ROWS) throw new HttpError(400, `The file has ${rows.length} rows. Import up to ${MAX_ROWS} at a time.`);
   return { name, rows };
@@ -119,7 +119,7 @@ w.post("/imports/preview", pm, upload.single("file"), async (req, res) => {
   const { name, rows } = await rowsOf(req);
   res.json({ fileName: name, total: rows.length, columns: Object.keys(rows[0]), mapping: suggest(rows), sample: rows.slice(0, 5) });
 });
-async function startImport(workspaceId: Types.ObjectId, name: string, rows: ReturnType<typeof readFile>, mapping: Mapping, sourceName: string) {
+async function startImport(workspaceId: Types.ObjectId, name: string, rows: Row[], mapping: Mapping, sourceName: string) {
   if (!mapping.text || !(mapping.text in rows[0])) throw new HttpError(400, "Choose the column that holds the feedback text.");
   const record = await Import.create({ workspaceId, fileName: name, sourceType: sourceName, rowsTotal: rows.length });
   const job = await enqueueImport(workspaceId, record.id, { rows, mapping, sourceName });

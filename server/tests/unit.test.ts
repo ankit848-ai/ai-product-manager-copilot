@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readFile, suggest, toDate, toRating } from "../src/parse.ts";
+import { suggest, toDate, toRating } from "../src/parse.ts";
 import { estimate, score } from "../src/priorities.ts";
 import { linkUsage, measure } from "../src/insights.ts";
 import { timeWindow } from "../src/window.ts";
@@ -8,13 +8,8 @@ import { timeWindow } from "../src/window.ts";
 const even = { reach: 25, impact: 25, confidence: 25, effort: 25 };
 
 test("the longest text column wins, so review titles aren't mistaken for reviews", () => {
-  const rows = readFile("r.csv", Buffer.from("Review,Summary,Rate\nsuper!,the battery lasts two days and charges fast,5\nbad,the camera is blurry in low light,1\n"));
+  const rows = [{ Review: "super!", Summary: "the battery lasts two days and charges fast", Rate: "5" }, { Review: "bad", Summary: "the camera is blurry in low light", Rate: "1" }];
   assert.deepEqual(suggest(rows), { text: "Summary", rating: "Rate" });
-});
-test("JSON and text files are read", () => {
-  assert.equal(readFile("a.json", Buffer.from('{"items":[{"message":"hi there","n":1}]}'))[0].message, "hi there");
-  assert.deepEqual(readFile("a.txt", Buffer.from("- first note\n\n2. second note")).map((r) => r.text), ["first note", "second note"]);
-  assert.throws(() => readFile("a.exe", Buffer.from("x")), /CSV, JSON, TXT/);
 });
 test("dates are day first, and impossible values become empty", () => {
   assert.equal(toDate("05/11/2026")?.toISOString().slice(0, 10), "2026-11-05");

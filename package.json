@@ -6,15 +6,15 @@
     "node": ">=22"
   },
   "scripts": {
-    "setup": "npm ci --include=dev --prefix server && npm ci --include=dev --prefix web && uv sync --project ai-service && uv run --directory ai-service python -m app.vectors",
+    "setup": "npm ci --include=dev --prefix server && npm ci --include=dev --prefix web && uv sync && uv run python -m rag.embeddings",
     "dev": "concurrently -k -n db,ai,api,web,reports -c gray,magenta,cyan,yellow,green \"npm run -s db --prefix server\" \"npm run -s ai\" \"npm run -s dev --prefix server\" \"npm run -s dev --prefix web\" \"npm run -s reports:keep\"",
     "build": "npm run build --prefix web",
     "start": "concurrently -k -n db,ai,api,reports -c gray,magenta,cyan,green \"npm run -s db --prefix server\" \"npm run -s ai\" \"npm run -s start --prefix server\" \"npm run -s reports:keep\"",
-    "ai": "uv run --project ai-service uvicorn app.main:app --app-dir ai-service --port 8001",
-    "test": "npm test --prefix server && uv run --directory ai-service pytest -q",
-    "evaluate": "uv run --directory ai-service python evaluate.py ../data/tasklane_theme_labels.csv",
-    "reports": "uv run --directory ai-service python -m streamlit run reports/app.py",
-    "mcp": "uv run --directory ai-service python mcp_server.py",
+    "ai": "uv run uvicorn backend.main:app --port 8001",
+    "test": "npm test --prefix server && uv run pytest -q",
+    "evaluate": "uv run python -m evaluation.evaluate data/tasklane_theme_labels.csv",
+    "reports": "uv run python -m streamlit run frontend/app.py",
+    "mcp": "uv run python mcp_servers/product_server.py",
     "reports:keep": "npm run -s reports || node -e \"console.log('The report view stopped. The main app still works.');setInterval(()=>{},1e9)\""
   },
   "dependencies": {

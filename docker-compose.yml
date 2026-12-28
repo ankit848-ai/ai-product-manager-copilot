@@ -10,7 +10,7 @@ services:
     healthcheck: { test: ["CMD-SHELL", "pg_isready -U prism"], interval: 3s, retries: 20 }
   ai:
     image: prism-ai
-    build: ./ai-service
+    build: { context: ., dockerfile: Dockerfile.ai }
     environment:
       AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:-local-dev-token}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
@@ -29,7 +29,7 @@ services:
     depends_on: [mongo, ai]
   reports:
     image: prism-ai
-    command: streamlit run reports/app.py --server.address 0.0.0.0
+    command: streamlit run frontend/app.py --server.address 0.0.0.0
     environment: { API_URL: "http://api:4000" }
     ports: ["127.0.0.1:8501:8501"]
     depends_on: [api]

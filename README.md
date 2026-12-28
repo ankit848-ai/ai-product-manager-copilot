@@ -70,19 +70,19 @@ Set `MONGODB_URI` or `POSTGRES_URL` in `.env`. Otherwise the app runs local ones
 
 ### Connect an MCP client (optional)
 
-`ai-service/mcp_server.py` lets tools such as Claude Desktop search feedback, read metrics and priorities, and save a draft PRD. It signs in as a normal user. Run it with `uv run --directory ai-service python mcp_server.py` and set `PRISM_EMAIL`, `PRISM_PASSWORD` and `PRISM_WORKSPACE`.
+`mcp_servers/product_server.py` lets tools such as Claude Desktop search feedback, read metrics and priorities, and save a draft PRD. It signs in as a normal user. Run it with `uv run python mcp_servers/product_server.py` and set `PRISM_EMAIL`, `PRISM_PASSWORD` and `PRISM_WORKSPACE`.
 
 ## How it works
 
 ```mermaid
 flowchart LR
     U[Product Manager] --> W["React + TypeScript<br/>web/"]
-    U --> R["Streamlit + Plotly<br/>ai-service/reports/"]
+    U --> R["Streamlit + Plotly<br/>frontend/"]
     W -->|"REST + JWT"| S["Express + TypeScript<br/>server/"]
     R -->|"REST + JWT"| S
     C["MCP clients<br/>(optional)"] --> S
     S <-->|main record| M[(MongoDB)]
-    S -->|background jobs| A["FastAPI + LangGraph agents<br/>ai-service/"]
+    S -->|background jobs| A["FastAPI + LangGraph agents<br/>backend/, orchestration/, agents/"]
     A <-->|embeddings| V[(ChromaDB)]
     A <-->|report tables| P[(PostgreSQL)]
     A -->|"masked text only, through LangChain"| G["Gemini API<br/>(optional)"]
@@ -92,23 +92,48 @@ MongoDB is the main record, and only Express writes to it. ChromaDB and PostgreS
 
 ### Agents
 
-Each workflow is a LangGraph graph in `ai-service/app/`.
+Each workflow is a LangGraph graph, built in `orchestration/graph.py`. The agents themselves are in `agents/`.
 
 | Workflow | Steps |
 |---|---|
-| Import (`agents.py`) | Clean with Pandas → sentiment agent → feedback analysis agent |
-| Analysis (`agents.py`) | Embed → theme agent and feature aggregation agent → prioritization agent |
-| PRD (`documents.py`) | Human review gate → retrieve evidence → PRD agent → check citations |
-| Chat (`chat.py`) | Retrieve (keywords and meaning) → count facts → answer agent → check citations |
+| Import | Clean with Pandas → sentiment agent → feedback analysis agent |
+| Analysis | Embed → theme agent and feature aggregation agent → prioritization agent |
+| PRD | Human review gate → retrieve evidence → PRD agent → check citations |
+| Chat | Retrieve (keywords and meaning) → count facts → answer agent → check citations |
 
 The Product Manager reviews between analysis and writing. A rejected item can't get a PRD, and every PRD stays a draft until someone approves it.
+
+### Folders
+
+These follow the team's low-level design. The parts marked * are additions.
+
+```text
+frontend/        Streamlit app: app.py, dashboard.py, components.py
+backend/         FastAPI: main.py, auth.py, workspace.py, routes/
+ingestion/       CSV, Excel, PDF, Word* and text* loaders
+preprocessing/   cleaning, duplicates, normalization, validation, masking*
+database/        PostgreSQL: models.py, connection.py, crud.py
+rag/             chunking, embeddings, vector_store, retrieval
+agents/          feedback, sentiment, theme, prioritization, prd, feature*, conversation*
+orchestration/   LangGraph: graph.py, state.py, nodes.py
+schemas/         feedback, feature, priority, prd
+mcp_servers/     product_server.py
+prompts/         the text sent to Gemini
+tests/           Python tests
+web/ *           React app, from the SRS
+server/ *        Express API and MongoDB, from the SRS
+evaluation/ *    accuracy checks and sentiment training
+data/, docs/ *   sample files and pictures
+```
+
+`agents/roadmap_agent.py` is in the design too. It belongs to Milestone 4, so it isn't written yet.
 
 ### Technology, by milestone
 
 | Milestone | Used for | Technology |
 |---|---|---|
 | **1** | Web app and API | React, TypeScript, Node.js, Express, MongoDB, JWT, bcrypt |
-| **1** | Reading files | Pandas (Excel), PyPDF (PDF), python-docx (Word) |
+| **1** | Reading files | Pandas (CSV, Excel), PyPDF (PDF), python-docx (Word) |
 | **1** | Cleaning and checking | Python, FastAPI, Pydantic, Pandas, NumPy, regular expressions, NLTK |
 | **1** | Structured storage | PostgreSQL, SQLAlchemy |
 | **2** | Embeddings and search by meaning | ChromaDB, Gemini Embedding API, MiniLM (local) |
@@ -147,7 +172,7 @@ The project documents describe two stacks. The SRS and architecture documents us
 The theme score comes from invented demo data, so treat it as a first check. To measure it on real reviews:
 
 1. Two people each fill in the `theme` column in a copy of `data/labelling_sheet.csv` (120 real reviews).
-2. Run `uv run --directory ai-service python evaluate.py ../data/person1.csv ../data/person2.csv`.
+2. Run `uv run python -m evaluation.evaluate data/person1.csv data/person2.csv`.
 
 ## Tests
 
@@ -155,7 +180,7 @@ The theme score comes from invented demo data, so treat it as a first check. To 
 npm test
 ```
 
-This runs 48 tests: 17 for the backend, including the full flow from upload to PRD and chat with a real MongoDB, and 31 for the AI service. The PostgreSQL test runs only while `npm run dev` is running.
+This runs 49 tests: 16 for the Express server, including the full flow from upload to PRD and chat with a real MongoDB, and 33 for the AI service. The PostgreSQL test runs only while `npm run dev` is running.
 
 ## Sample data
 

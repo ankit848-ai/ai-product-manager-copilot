@@ -32,7 +32,7 @@ let pm = "", other = "", ws = "";
 before(async () => {
   mongo = await MongoMemoryServer.create();
   await mongoose.connect(mongo.getUri());
-  python = spawn("uv", ["run", "uvicorn", "app.main:app", "--port", "8099"], { cwd: path.resolve(import.meta.dirname, "../../ai-service"), stdio: "ignore", detached: process.platform !== "win32" });
+  python = spawn("uv", ["run", "uvicorn", "backend.main:app", "--port", "8099"], { cwd: path.resolve(import.meta.dirname, "../.."), stdio: "ignore", detached: process.platform !== "win32" });
   for (let n = 0; n < 200; n++) { try { if ((await fetch("http://127.0.0.1:8099/health", { headers: { "x-service-token": "local-dev-token" } })).ok) break; } catch { /* still starting */ } await new Promise((r) => setTimeout(r, 300)); }
   server = app.listen(0); base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
   pm = (await call("POST", "/auth/register", "", { name: "Asha", email: "Asha@example.com", password: "correct horse" })).body.token;
