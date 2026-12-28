@@ -1,9 +1,13 @@
 /** Runs a real MongoDB and PostgreSQL for local work when none is configured. Data is kept in .data. */
 import fs from "node:fs";
+import net from "node:net";
 import path from "node:path";
 import EmbeddedPostgres from "embedded-postgres";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import { root } from "./config.ts";
+
+/** On Windows a database can outlive a closed terminal. If ours is still running, it is used again. */
+const listening = (port: number) => new Promise<boolean>((done) => { const s = net.connect(port, "127.0.0.1", () => { s.destroy(); done(true); }); s.on("error", () => done(false)); });
 
 const stops: (() => Promise<unknown>)[] = [];
 let leaving = false;
@@ -21,6 +25,7 @@ else {
 }
 
 if (process.env.POSTGRES_URL?.trim()) console.log("Using POSTGRES_URL, so no local PostgreSQL is started.");
+else if (await listening(5433)) console.log("PostgreSQL is already running on port 5433.");
 else {
   // Only this computer can connect, so the password is a fixed local one.
   const databaseDir = path.join(root, ".data", "postgres"), isNew = !fs.existsSync(path.join(databaseDir, "PG_VERSION"));
