@@ -2,9 +2,9 @@
 
 **AI Product Manager Copilot.** Reads customer feedback, finds the problems that matter and drafts the PRD. Every claim links back to the customer who said it, and the Product Manager makes every decision.
 
-![Dashboard showing customer themes as constellations, where each star is one feedback item](docs/dashboard.png)
+![Home page with four steps, the biggest problems and weekly comments](docs/dashboard.png)
 
-On the dashboard, each star is one real feedback item and each constellation is a theme. Click a star to read what that customer wrote.
+The home page shows four steps: upload feedback, see the problems, choose what to fix, and get the PRD. It marks the one to do next.
 
 This repository covers Milestones 1 to 3 of the project.
 
@@ -16,7 +16,7 @@ This repository covers Milestones 1 to 3 of the project.
 | **2. Understand** | Groups feedback into themes and feature requests without a fixed topic list. Counts different customers, so one loud customer can't look like wide demand. Shows trends, compares feedback with usage data, and lets the PM merge, split and rename groups. |
 | **3. Decide and write** | RICE, Impact vs Effort or custom weights, with the reasoning shown and every number editable. PRDs with user stories and Given/When/Then criteria, editing, versions, and PDF and Markdown export. A chat that cites its evidence, or says the data can't answer. |
 
-Gold underlined names and gold codes like F-12 work the same everywhere: click one to read the feedback behind it. A day view is available for bright rooms and projectors.
+Blue names and blue codes like F-12 work the same everywhere: click one to read the feedback behind it.
 
 | Priorities | PRD |
 |---|---|
@@ -40,7 +40,7 @@ Open http://localhost:5173, create an account and a workspace, then load a sampl
 
 Setup downloads about 1 GB of libraries, the local embedding model (80 MB), MongoDB and PostgreSQL. Later starts are quick.
 
-If you used an earlier version, open **Themes** and choose **Run analysis again** once, so older feedback gets embeddings.
+If you used an earlier version, open **Problems** and choose **Refresh problems** once, so older feedback gets embeddings.
 
 ### Run it with Docker
 

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Navigate, NavLink, Route, Routes, useNavigate } from "react-router-dom";
 import { get, post, token, type Health, type Job, type Role, type User, type Workspace } from "./api.ts";
-import { Sky, SAMPLE } from "./sky.tsx";
 import { Dialog, EvidenceProvider, Loading, Problem, useAction, WorkspaceContext } from "./ui.tsx";
 import { DashboardPage } from "./pages/Dashboard.tsx";
 import { ImportPage } from "./pages/Import.tsx";
@@ -12,11 +11,7 @@ import { DocumentPage, DocumentsPage } from "./pages/Documents.tsx";
 import { AskPage } from "./pages/Ask.tsx";
 import { SettingsPage } from "./pages/Settings.tsx";
 
-const Brand = () => <p className="brand"><svg viewBox="0 0 24 24" aria-hidden><path d="M4 18 9 6l5 7 6-9" /><circle cx="4" cy="18" r="2" /><circle cx="9" cy="6" r="2.4" /><circle cx="14" cy="13" r="1.7" /><circle cx="20" cy="4" r="2" /></svg>Prism AI</p>;
-function ThemeSwitch() {
-  const [light, setLight] = useState(document.documentElement.dataset.theme === "light");
-  return <button className="link" onClick={() => { const t = light ? "dark" : "light"; document.documentElement.dataset.theme = t; try { localStorage.setItem("prism-theme", t); } catch { /* the choice just isn't remembered */ } setLight(!light); }}>{light ? "Night" : "Day"} view</button>;
-}
+const Brand = () => <p className="brand"><svg viewBox="0 0 32 32" aria-hidden><rect width="32" height="32" rx="7" /><path d="M16 7 26 24H6Z" /></svg>Prism AI</p>;
 
 type Row = { id: string; name: string; role: Role };
 export function App() {
@@ -34,13 +29,12 @@ function SignIn({ onDone }: { onDone: (u: User) => void }) {
     void run("go", async () => { const r = await post<{ token: string; user: User }>(fresh ? "/auth/register" : "/auth/login", b); token.set(r.token); onDone(r.user); });
   };
   return <main className="signin">
-    <section className="pitch"><Brand /><h1>Every complaint is a star. Find the constellation.</h1><p>Prism AI reads thousands of customer comments, shows the few problems that matter, and writes the PRD with proof.</p><Sky data={SAMPLE} height={330} still /></section>
-    <form onSubmit={submit}><h2>{fresh ? "Create your account" : "Sign in"}</h2>
+    <form onSubmit={submit}><Brand /><p className="quiet">Turns customer feedback into a clear list of problems and a ready PRD.</p><h1>{fresh ? "Create your account" : "Sign in"}</h1>
       {fresh && <label>Name<input name="name" autoComplete="name" required maxLength={80} /></label>}
       <label>Email<input name="email" type="email" autoComplete="email" required /></label>
       <label>Password<input name="password" type="password" autoComplete={fresh ? "new-password" : "current-password"} required minLength={fresh ? 8 : 1} />{fresh && <small>At least 8 characters.</small>}</label>
       <Problem text={error} /><button className="primary" disabled={!!busy}>{fresh ? "Create account" : "Sign in"}</button>
-      <button type="button" className="link" onClick={() => { setFresh(!fresh); setError(null); }}>{fresh ? "I already have an account" : "Create an account"}</button></form>
+      <button type="button" className="link" onClick={() => { setFresh(!fresh); setError(null); }}>{fresh ? "I already have an account" : "New here? Create an account"}</button></form>
   </main>;
 }
 
@@ -62,7 +56,13 @@ function NewWorkspace({ onDone, first }: { onDone: (id: string) => Promise<unkno
     <label>Product or team name<input name="name" required maxLength={80} autoFocus /></label><Problem text={error} /><button className="primary" disabled={!!busy}>Create workspace</button></form>;
 }
 
-const NAV = [["/", "Dashboard"], ["/import", "Import"], ["/feedback", "Feedback"], ["/themes", "Themes"], ["/priorities", "Priorities"], ["/documents", "PRDs"], ["/ask", "Ask"], ["/settings", "Settings"]];
+/* One simple line icon per page. */
+const ICONS: Record<string, string> = {
+  home: "M4 11 12 4l8 7v9h-5v-6H9v6H4Z", upload: "M12 16V4M7 9l5-5 5 5M4 16v4h16v-4", problems: "M12 4 21 20H3ZM12 10v4M12 17v.5", priorities: "M4 6h16M4 12h11M4 18h6",
+  prd: "M6 3h8l4 4v14H6ZM14 3v4h4M9 12h6M9 16h6", feedback: "M4 5h16v11H9l-5 4Z", ask: "M9 9a3 3 0 1 1 4 3c-1 .5-1 1-1 2M12 17v.5M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z", reports: "M5 20V11M12 20V4M19 20v-6", settings: "M4 7h9M17 7h3M4 17h3M11 17h9M13 5v4M7 15v4",
+};
+const Icon = ({ name }: { name: string }) => <svg className="icon" viewBox="0 0 24 24" aria-hidden><path d={ICONS[name]} /></svg>;
+const NAV = [["/", "Home", "home"], ["/import", "Upload feedback", "upload"], ["/themes", "Problems", "problems"], ["/priorities", "Priorities", "priorities"], ["/documents", "PRDs", "prd"], ["/feedback", "All feedback", "feedback"], ["/ask", "Ask a question", "ask"], ["/settings", "Settings", "settings"]];
 function Inside({ user, rows, id, pick, reloadRows }: { user: User; rows: Row[]; id: string; pick: (id: string) => void; reloadRows: () => Promise<unknown> }) {
   const url = `/workspaces/${id}`, go = useNavigate();
   const [ws, setWs] = useState<Workspace | null>(null), [error, setError] = useState(""), [version, bump] = useState(0), [adding, setAdding] = useState(false);
@@ -81,12 +81,12 @@ function Inside({ user, rows, id, pick, reloadRows }: { user: User; rows: Row[];
   }, [url]);
   const active = jobs.find((j) => j.status === "running") ?? jobs.find((j) => j.status === "queued"), failed = !active && jobs[0]?.status === "failed" ? jobs[0] : null;
   return <div className="shell">
-    <header className="top"><Brand />
-      <nav aria-label="Main"><ul>{NAV.map(([to, name]) => <li key={to}><NavLink to={to} end={to === "/"}>{name}</NavLink></li>)}</ul></nav>
-      <div className="tools"><select aria-label="Workspace" value={id} onChange={(e) => (e.target.value === "+" ? setAdding(true) : (pick(e.target.value), go("/")))}>{rows.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}<option value="+">Create workspace…</option></select>
-        {health && <span className="engine" title={health.llm ? health.model ?? "" : "Add GEMINI_API_KEY to the .env file to turn Gemini on"}><i className={health.ai ? (health.llm ? "on" : "part") : "off"} />{health.ai ? (health.llm ? "Gemini is on" : "Offline mode") : "AI service is not running"}</span>}
-        <ThemeSwitch /><button className="link" title={user.email} onClick={() => { token.clear(); location.assign("/"); }}>Sign out</button></div></header>
-    <main id="main">{active && <p className="working" role="status"><i />{active.type === "import" ? "Importing" : "Analysing"}. {active.progress}</p>}{failed && <Problem text={`The last ${failed.type} failed. ${failed.error}`} />}
+    <aside className="side-nav"><Brand />
+      <label className="pick">Workspace<select value={id} onChange={(e) => (e.target.value === "+" ? setAdding(true) : (pick(e.target.value), go("/")))}>{rows.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}<option value="+">+ Create new</option></select></label>
+      <nav aria-label="Main"><ul>{NAV.map(([to, name, icon]) => <li key={to}><NavLink to={to} end={to === "/"}><Icon name={icon} />{name}</NavLink></li>)}{health?.reports && <li><a href={`http://${location.hostname}:8501`} target="_blank" rel="noreferrer"><Icon name="reports" />Reports (new tab)</a></li>}</ul></nav>
+      <div className="who">{health && <p className="engine"><i className={health.ai ? (health.llm ? "on" : "part") : "off"} />{health.ai ? (health.llm ? "Gemini is on" : "Working without Gemini") : "AI service is not running"}</p>}
+        <p><b>{user.name}</b><button className="link" title={user.email} onClick={() => { token.clear(); location.assign("/"); }}>Sign out</button></p></div></aside>
+    <main id="main">{active && <p className="working" role="status"><i />{active.type === "import" ? "Uploading" : "Finding problems"}. {active.progress}</p>}{failed && <Problem text={`The last ${failed.type} failed. ${failed.error}`} />}
       {error && <Problem text={error} />}{!ws && !error && <Loading />}
       {ws && <WorkspaceContext.Provider value={{ ws, url, canEdit: ws.role !== "Viewer", reload, version }}><EvidenceProvider><Routes>
         <Route path="/" element={<DashboardPage />} /><Route path="/import" element={<ImportPage />} /><Route path="/feedback" element={<FeedbackPage />} /><Route path="/themes" element={<ThemesPage />} /><Route path="/priorities" element={<PrioritiesPage />} />

@@ -13,8 +13,8 @@ import plotly.express as px
 import streamlit as st
 
 API = os.getenv("API_URL", "http://127.0.0.1:4000").rstrip("/") + "/api"
-MOOD = {"negative": "#e34948", "neutral": "#8d8aa5", "positive": "#2a78d6"}
-INDIGO = "#4a3aa7"
+MOOD = {"negative": "#dc4a46", "neutral": "#a5acb8", "positive": "#2f9e62"}
+BLUE = "#1d5fd1"
 st.set_page_config(page_title="Prism AI reports", page_icon="🔷", layout="wide")
 
 
@@ -109,7 +109,7 @@ def priorities(r: dict) -> None:
         return
     st.write(f"Ranked with {df['framework'].iloc[0]}. Change the numbers or the decision in the main app.")
     top = df.head(12)
-    fig = px.bar(top, y="name", x="score", orientation="h", category_orders={"name": top["name"].tolist()}, hover_data=["reach", "impact", "confidence", "effort", "decision"], labels={"score": "Score", "name": ""}, color_discrete_sequence=[INDIGO], text="score")
+    fig = px.bar(top, y="name", x="score", orientation="h", category_orders={"name": top["name"].tolist()}, hover_data=["reach", "impact", "confidence", "effort", "decision"], labels={"score": "Score", "name": ""}, color_discrete_sequence=[BLUE], text="score")
     st.plotly_chart(tidy(fig, 90 + 38 * len(top)), width="stretch")
     st.dataframe(df[["name", "score", "reach", "impact", "confidence", "effort", "decision", "reasoning"]].rename(columns=str.capitalize), hide_index=True, width="stretch")
     if r["prds"]:

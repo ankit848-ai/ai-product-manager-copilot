@@ -6,7 +6,7 @@ import { Dialog, Empty, Flag, Head, Loading, Problem, Refs, useAction, useLoad, 
 const SECTIONS = [["problem", "Problem", "Claim"], ["users", "Who it affects", "Group"], ["goals", "Goals", "Goal"], ["requirements", "Requirements", "Requirement"], ["metrics", "Success metrics", "Metric"], ["questions", "Open questions", "Question"]] as const;
 export function DocumentsPage() {
   const { url } = useWs(), { data, error } = useLoad<DocRow[]>(`${url}/documents`);
-  return <><Head title="PRDs" actions={<Link className="primary" to="/priorities">Pick something to write up</Link>}>Each PRD includes user stories and acceptance criteria, with the feedback behind every claim.</Head><Problem text={error} />{!data && !error && <Loading />}{data?.length === 0 && <Empty title="No PRDs yet"><p>Open an item in Priorities and choose “Write a PRD”.</p></Empty>}
+  return <><Head title="PRDs" actions={<Link className="primary" to="/priorities">Write a new PRD</Link>}>Each PRD has requirements and user stories, with customer comments as proof.</Head><Problem text={error} />{!data && !error && <Loading />}{data?.length === 0 && <Empty title="No PRDs yet"><p>Go to Priorities, open an item and click “Write a PRD”.</p></Empty>}
     <ul className="docs">{data?.map((d) => <li key={d._id}><Link to={d._id} className="panel"><h2>{d.title}</h2><p className="quiet">{d.status}, version {d.version}, updated {day(d.updatedAt)}</p></Link></li>)}</ul></>;
 }
 export function DocumentPage() {

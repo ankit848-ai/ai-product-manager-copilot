@@ -7,4 +7,5 @@ headless = true
 gatherUsageStats = false
 
 [theme]
-primaryColor = "#4a3aa7"
+base = "light"
+primaryColor = "#1d5fd1"
